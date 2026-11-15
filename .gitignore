@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+build/
+dist/
+*.spec.bak
+.pytest_cache/
+.coverage
+.DS_Store
+.state.json
+*.db
+*.db-shm
+*.db-wal
+*.migrated

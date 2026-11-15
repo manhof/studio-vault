@@ -1,0 +1,261 @@
+/* Docked Studio Player, Retina Waveform Canvas, Marker Pins & Popover */
+
+.player-bar {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(190px, 270px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 16px;
+  background: var(--panel);
+  border-top: 1px solid var(--line-strong);
+  z-index: 30;
+}
+
+.player-bar.expanded {
+  padding: 16px;
+}
+
+.player-meta {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.player-art-wrap {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: var(--bg);
+  border: 1px solid var(--line-strong);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#player-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 2;
+}
+
+.player-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.player-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.player-artist {
+  font-size: var(--fs-s);
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.player-center {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.transport-row {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.transport-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.play-btn {
+  min-width: 34px;
+}
+
+.player-clock {
+  font-size: var(--fs-s);
+  color: var(--soft);
+  margin-left: 4px;
+}
+
+.clock-sep {
+  margin: 0 3px;
+  color: var(--muted);
+}
+
+.transport-right {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bounce-select {
+  width: auto;
+  min-width: 130px;
+  max-width: 240px;
+  padding: 4px 8px;
+  font-size: var(--fs-s);
+}
+
+/* Waveform Canvas & Interactive @MM:SS Pins */
+.wave-wrap {
+  position: relative;
+  min-width: 0;
+  width: 100%;
+  height: 54px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: visible;
+}
+
+.player-bar.expanded .wave-wrap {
+  height: 92px;
+}
+
+#wave-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.wave-pins {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 18px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.wave-pin {
+  position: absolute;
+  top: 2px;
+  transform: translateX(-50%);
+  min-width: 12px;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 999px;
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  pointer-events: auto;
+  border: 1px solid transparent;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease;
+}
+.wave-pin:hover {
+  transform: translateX(-50%) scale(1.12);
+  z-index: 6;
+}
+
+.wave-pin.pin-open {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.wave-pin.pin-warn,
+.wave-pin.pin-open.pin-cat-arrangement,
+.wave-pin.pin-open.pin-cat-mastering {
+  background: #ff9f43;
+  color: #161006;
+}
+
+.wave-pin.is-active {
+  outline: 2px solid var(--ink);
+  z-index: 7;
+}
+
+.wave-pin.pin-resolved {
+  background: rgba(75, 227, 160, 0.2);
+  color: var(--ok);
+  border-color: rgba(75, 227, 160, 0.55);
+}
+
+.wave-hover {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  transform: translateX(-50%);
+  background: var(--raised);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  white-space: nowrap;
+  max-width: 300px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  z-index: 12;
+}
+
+.marker-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(420px, 92vw);
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  padding: 12px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+  z-index: 38;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Volume Slider */
+.player-vol {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vol-label {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+#player-volume {
+  width: 82px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}

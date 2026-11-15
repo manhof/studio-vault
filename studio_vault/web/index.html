@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Studio Vault</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <button id="btn-home" class="icon-btn" type="button" title="Return to Studio Hub" aria-label="Return to Studio Hub">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 10.5L12 3l9 7.5"></path>
+        <path d="M5 9.5V20h14V9.5"></path>
+      </svg>
+    </button>
+
+    <div id="brand-lockup" class="brand-lockup" role="button" tabindex="0" title="Return to Studio Hub">
+      <span class="brand-mark">STUDIO VAULT</span>
+      <span id="app-version" class="mono version-pill">v0.1.0</span>
+    </div>
+
+    <nav id="view-switcher" class="mode-switch" aria-label="Workspace View" hidden>
+      <button id="btn-view-board" class="mode-btn active" type="button" data-view="board">Board</button>
+      <button id="btn-view-table" class="mode-btn" type="button" data-view="table">Table</button>
+      <button id="btn-view-feedback" class="mode-btn" type="button" data-view="feedback">Open Feedback</button>
+    </nav>
+
+    <div class="top-icons">
+      <button id="btn-watcher-pill" class="ghost-btn small-btn status-pill" type="button" title="Watcher &amp; Untracked Inbox">
+        <span id="watcher-dot" class="status-dot"></span>
+        <span id="watcher-label" class="hide-narrow">Watcher</span>
+        <span id="discovery-badge" class="badge-pill" hidden>0</span>
+      </button>
+
+      <button id="btn-demos-open" class="ghost-btn small-btn" type="button" title="Export Unsigned Demos">
+        <span aria-hidden="true">↗</span>
+        <span class="hide-narrow">Export Demos</span>
+      </button>
+
+      <button id="btn-scan-now" class="icon-btn" type="button" title="Rescan Library" aria-label="Rescan Library">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+          <polyline points="21 3 21 9 15 9"></polyline>
+        </svg>
+      </button>
+
+      <button id="btn-shortcuts" class="icon-btn mono" type="button" title="Keyboard Shortcuts (H)" aria-label="Keyboard Shortcuts">?</button>
+
+      <button id="btn-settings" class="icon-btn" type="button" title="Settings &amp; Logs" aria-label="Settings &amp; Logs">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="main-stage">
+    <section id="screen-hub" class="screen-hub">
+      <div class="welcome-hub">
+        <div class="hub-hero">
+          <div class="hub-eyebrow mono">ABLETON PRODUCTION PIPELINE &amp; WAVEFORM FEEDBACK</div>
+          <h1 class="hub-title">Studio Vault</h1>
+          <p class="hub-subtitle">Manage Ableton Live sessions across 10 lifecycle stages, capture timestamped mix notes on studio bounces, and auto-version changes with Git.</p>
+          <div id="hub-stats" class="hub-stats"></div>
+        </div>
+
+        <div class="hub-grid">
+          <article class="welcome-card">
+            <div class="card-kicker mono">01 / PIPELINE</div>
+            <h2 class="welcome-card-title">Studio Pipeline</h2>
+            <p id="hub-pipeline-summary" class="welcome-card-copy">Inspect every Ableton session by status, Camelot key, BPM, mix iteration, and open feedback markers.</p>
+            <div class="welcome-card-actions">
+              <button id="btn-enter-board" class="primary-btn" type="button">Open Status Board</button>
+              <button id="btn-enter-table" class="ghost-btn" type="button">Table View</button>
+            </div>
+          </article>
+
+          <article class="welcome-card">
+            <div class="card-kicker mono">02 / WATCHER &amp; GIT</div>
+            <h2 class="welcome-card-title">Folder &amp; System Watcher</h2>
+            <p id="hub-watcher-summary" class="welcome-card-copy">Monitor studio directories via macOS kernel events for automatic Git snapshots and Spotlight .als discovery.</p>
+            <div class="welcome-card-actions">
+              <button id="btn-hub-watcher" class="ghost-btn" type="button">Configure Watcher &amp; Untracked Inbox</button>
+              <button id="btn-hub-add-folder" class="ghost-btn" type="button">Add Studio Folder</button>
+            </div>
+          </article>
+
+          <article class="welcome-card">
+            <div class="card-kicker mono">03 / PROMO DELIVERY</div>
+            <h2 class="welcome-card-title">Unsigned Demo Exporter</h2>
+            <p class="welcome-card-copy">Zero-copy clone your latest unsigned WIP and Ready-to-Send bounces into a clean promo folder via APFS.</p>
+            <div class="welcome-card-actions">
+              <button id="btn-hub-demos" class="ghost-btn" type="button">Preview &amp; Clone Demos (APFS)</button>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="screen-workspace" class="screen-workspace" hidden>
+      <div id="filter-bar" class="filter-bar"></div>
+      <div id="board-container" class="board-container"></div>
+    </section>
+  </main>
+
+  <section id="player-bar" class="player-bar" hidden>
+    <div class="player-meta">
+      <div class="player-art-wrap">
+        <img id="player-cover" alt="" hidden>
+        <div id="player-monogram" class="art-monogram">SV</div>
+      </div>
+      <div class="player-text">
+        <div id="player-title" class="player-title">No Bounce Loaded</div>
+        <div id="player-artist" class="player-artist">Select a project bounce to audition</div>
+      </div>
+      <button id="btn-player-open-project" class="ghost-btn small-btn" type="button">Inspect</button>
+    </div>
+
+    <div class="player-center">
+      <div class="transport-row">
+        <div class="transport-controls">
+          <button id="btn-skip-back" class="ghost-btn small-btn mono" type="button" title="Back 10s">-10s</button>
+          <button id="btn-play-pause" class="primary-btn small-btn play-btn" type="button" title="Play / Pause (Space)">▶</button>
+          <button id="btn-skip-fwd" class="ghost-btn small-btn mono" type="button" title="Forward 10s">+10s</button>
+          <div class="player-clock mono">
+            <span id="player-time-cur">00:00</span>
+            <span class="clock-sep">/</span>
+            <span id="player-time-dur">00:00</span>
+          </div>
+        </div>
+
+        <div class="transport-right">
+          <select id="player-bounce-select" class="set-select bounce-select" aria-label="Select Bounce"></select>
+          <button id="btn-import-bounce" class="ghost-btn small-btn" type="button" title="Import Bounce (APFS)">+ Bounce</button>
+          <button id="btn-add-marker" class="primary-btn small-btn" type="button" title="Add Timestamped Feedback (M)">+ Feedback [M]</button>
+        </div>
+      </div>
+
+      <div id="wave-wrap" class="wave-wrap">
+        <div id="wave-pins" class="wave-pins"></div>
+        <canvas id="wave-canvas"></canvas>
+        <div id="wave-hover" class="wave-hover" hidden></div>
+        <div id="marker-popover" class="marker-popover" hidden></div>
+      </div>
+    </div>
+
+    <div class="player-vol">
+      <span class="vol-label mono" aria-hidden="true">VOL</span>
+      <input id="player-volume" type="range" min="0" max="1" step="0.02" value="1" aria-label="Volume">
+    </div>
+  </section>
+
+  <footer id="app-footer" class="footer">
+    <div id="footer-hints" class="footer-hints"></div>
+    <div id="footer-status" class="footer-status mono"></div>
+  </footer>
+
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+
+  <aside id="project-drawer" class="drawer drawer-wide" aria-label="Project Workspace" hidden>
+    <div class="drawer-header">
+      <div class="drawer-title-row">
+        <h2 id="proj-drawer-title" class="drawer-title">Project</h2>
+        <button id="btn-close-project-drawer" class="icon-btn" type="button" title="Close (Esc)" aria-label="Close">✕</button>
+      </div>
+      <div class="drawer-toolbar">
+        <select id="proj-drawer-status-select" class="set-select small-select" aria-label="Project Status"></select>
+        <button id="btn-open-ableton" class="ghost-btn small-btn" type="button">Open .als</button>
+        <button id="btn-reveal-finder" class="ghost-btn small-btn" type="button">Finder</button>
+        <button id="btn-commit-dirty" class="primary-btn small-btn" type="button" hidden>Commit Pending</button>
+      </div>
+      <div id="proj-drawer-tabs" class="mode-switch drawer-tabs" role="tablist">
+        <button class="mode-btn active" type="button" data-tab="feedback" role="tab">Feedback</button>
+        <button class="mode-btn" type="button" data-tab="metadata" role="tab">Metadata</button>
+        <button class="mode-btn" type="button" data-tab="git" role="tab">Git &amp; Diffs</button>
+        <button class="mode-btn" type="button" data-tab="mixes" role="tab">Mixes &amp; Doctor</button>
+      </div>
+    </div>
+    <div class="drawer-body">
+      <div id="tab-feedback"></div>
+      <div id="tab-metadata" hidden></div>
+      <div id="tab-git" hidden></div>
+      <div id="tab-mixes" hidden></div>
+    </div>
+  </aside>
+
+  <aside id="aux-drawer" class="drawer drawer-wide" aria-label="Studio Drawer" hidden>
+    <div class="drawer-header aux-header">
+      <div class="drawer-title-row">
+        <h2 id="aux-drawer-title" class="drawer-title">Studio Vault</h2>
+        <button id="btn-close-aux-drawer" class="icon-btn" type="button" title="Close (Esc)" aria-label="Close">✕</button>
+      </div>
+    </div>
+    <div id="aux-drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <div id="drop-overlay" class="drop-overlay" hidden>Drop Ableton folder or audio bounce</div>
+  <div id="modal-overlay" class="modal-overlay" hidden></div>
+  <div id="toast-stack" class="toast-stack"></div>
+
+  <script type="module" src="/static/js/app.js"></script>
+</body>
+</html>

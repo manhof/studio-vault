@@ -1,0 +1,314 @@
+/**
+ * Studio Vault bootstrap, Hub/Workspace router, Drawer coordinator, Drop bridge & Notice poller.
+ */
+
+import { api, el } from "./api.js";
+import { changeProjectStatus, initBoard, renderWorkspaceView } from "./board.js";
+import { Bus } from "./bus.js";
+import { initFeedbackPanel, openQuickMarkerPopover, renderFeedbackTab } from "./feedback_panel.js";
+import { applyFilters, initFilters, renderFilterBar } from "./filters.js";
+import { renderGitTab, renderMixesTab } from "./git_and_doctor.js";
+import { initKeyboard, openShortcutsModal } from "./keyboard.js";
+import { renderMetadataTab } from "./metadata_editor.js";
+import { initPlayer, playProjectBounce, seekRelative, togglePlayPause } from "./player.js";
+import { renderSettingsDrawer } from "./settings_and_logs.js";
+import { S } from "./state.js";
+import { modal, toast } from "./toasts.js";
+import { renderDemosDrawer, renderWatcherDrawer } from "./watcher_and_demos.js";
+import { initWave } from "./wave.js";
+
+const $ = (id) => document.getElementById(id);
+let pollBusy = false;
+let dragDepth = 0;
+
+function upsertProjectCard(card) {
+  if (!card?.project_id) return;
+  const idx = S.projects.findIndex((p) => p.project_id === card.project_id);
+  if (idx >= 0) S.projects[idx] = card;
+  else S.projects.unshift(card);
+}
+
+function updateFooter() {
+  if ($("footer-hints")) {
+    $("footer-hints").innerHTML = S.screen === "hub"
+      ? "<span>Drop any Ableton folder to track</span><span><kbd>1</kbd> Board</span><span><kbd>2</kbd> Table</span><span><kbd>H</kbd> Shortcuts</span>"
+      : "<span><kbd>Space</kbd> Play/Pause</span><span><kbd>M</kbd> +Feedback</span><span><kbd>Z</kbd> Undo Move</span><span><kbd>/</kbd> Search</span><span><kbd>Esc</kbd> Close</span>";
+  }
+  if ($("footer-status")) {
+    const dirty = S.projects.filter((p) => p.dirty_git).length;
+    $("footer-status").textContent = dirty > 0 ? `${S.projects.length} projects · ${dirty} pending Git sync` : `${S.projects.length} projects synced`;
+  }
+}
+
+function updateTopbarAndHub() {
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.1.0"}`;
+  const running = Boolean(S.watcher?.running);
+  $("watcher-dot")?.classList.toggle("connected", running);
+  if ($("watcher-label")) $("watcher-label").textContent = running ? "Watcher Live" : "Watcher Off";
+
+  const pendingCount = Array.isArray(S.discoveryItems) ? S.discoveryItems.length : 0;
+  if ($("discovery-badge")) { $("discovery-badge").textContent = String(pendingCount); $("discovery-badge").hidden = pendingCount <= 0; }
+
+  const total = S.projects.length;
+  const activeWip = S.projects.filter((p) => ["wip", "needing vocals", "feedback required"].includes(p.status)).length;
+  const openMarkers = S.projects.reduce((acc, p) => acc + Number(p.open_feedback_count || 0), 0);
+
+  const statsHost = $("hub-stats");
+  if (statsHost) {
+    statsHost.innerHTML = "";
+    for (const [val, lbl] of [[total, "Tracked Projects"], [activeWip, "Active WIP / Feedback"], [openMarkers, "Open @ MM:SS Markers"], [pendingCount, "Untracked .als Inbox"]]) {
+      statsHost.appendChild(el("div", { className: "stat-tile" }, [el("div", { className: "stat-value mono" }, String(val)), el("div", { className: "stat-label" }, lbl)]));
+    }
+  }
+  if ($("hub-pipeline-summary")) {
+    $("hub-pipeline-summary").textContent = total
+      ? `${total} Ableton project(s) indexed across 10 lifecycle stages with ${openMarkers} open mix marker(s).`
+      : "No studio folders indexed yet. Add a studio folder or drop an Ableton project anywhere to start.";
+  }
+  if ($("hub-watcher-summary")) {
+    const roots = S.watcher?.watched_roots || [];
+    $("hub-watcher-summary").textContent = roots.length
+      ? `${running ? "Monitoring" : "Configured for"} ${roots.length} studio folder(s): ${roots.join(", ")}`
+      : "No watched studio roots configured yet. Add your primary Ableton folder to enable auto-Git.";
+  }
+  updateFooter();
+}
+
+function syncBoardUI() {
+  applyFilters();
+  if (S.screen === "workspace") { renderFilterBar(); renderWorkspaceView(); }
+  updateTopbarAndHub();
+}
+
+export function switchScreen(screen, viewMode = null) {
+  if (viewMode) S.viewMode = viewMode;
+  S.screen = screen;
+  const isHub = screen === "hub";
+  $("screen-hub")?.toggleAttribute("hidden", !isHub);
+  $("screen-workspace")?.toggleAttribute("hidden", isHub);
+  $("view-switcher")?.toggleAttribute("hidden", isHub);
+  for (const [id, mode] of [["btn-view-board", "board"], ["btn-view-table", "table"], ["btn-view-feedback", "feedback"]]) {
+    $(id)?.classList.toggle("active", S.viewMode === mode);
+  }
+  syncBoardUI();
+}
+
+export function closeAllDrawers() {
+  S.activeDrawer = null;
+  for (const id of ["project-drawer", "aux-drawer", "drawer-backdrop"]) $(id)?.setAttribute("hidden", "");
+}
+
+function switchProjectTab(tab) {
+  S.activeProjectTab = tab || "feedback";
+  document.querySelectorAll("#proj-drawer-tabs button[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === S.activeProjectTab));
+  for (const key of ["feedback", "metadata", "git", "mixes"]) { if ($(`tab-${key}`)) $(`tab-${key}`).hidden = key !== S.activeProjectTab; }
+}
+
+function renderProjectDrawerContents(detail, { skipFocusedMetadata = false } = {}) {
+  if ($("proj-drawer-title")) $("proj-drawer-title").textContent = detail.title || "Untitled";
+  const statusSel = $("proj-drawer-status-select");
+  if (statusSel) {
+    statusSel.innerHTML = "";
+    for (const st of S.staticDefaults?.status_lifecycle || []) statusSel.appendChild(el("option", { value: st.key, selected: detail.status === st.key }, st.label));
+  }
+  if ($("btn-commit-dirty")) $("btn-commit-dirty").hidden = !detail.dirty_git;
+  renderFeedbackTab($("tab-feedback"), detail);
+  const metaHost = $("tab-metadata");
+  if (!(skipFocusedMetadata && metaHost?.contains(document.activeElement))) renderMetadataTab(metaHost, detail);
+  renderGitTab($("tab-git"), detail);
+  renderMixesTab($("tab-mixes"), detail);
+}
+
+export async function openProjectDrawer(projectId, tab = null) {
+  if (!projectId) return;
+  try {
+    const detail = await api("get_project_detail", { project_id: projectId });
+    Object.assign(S, { activeProjectId: projectId, activeDetail: detail, activeDrawer: "project" });
+    upsertProjectCard(detail.card);
+    $("aux-drawer")?.setAttribute("hidden", "");
+    $("drawer-backdrop")?.removeAttribute("hidden");
+    $("project-drawer")?.removeAttribute("hidden");
+    renderProjectDrawerContents(detail);
+    switchProjectTab(tab || S.activeProjectTab || "feedback");
+  } catch (err) { toast(`Could not load project: ${err.message}`, { kind: "error" }); }
+}
+
+export function openAuxDrawer(kind) {
+  const aux = $("aux-drawer");
+  const body = $("aux-drawer-body");
+  if (!aux || !body) return;
+  S.activeDrawer = kind;
+  $("project-drawer")?.setAttribute("hidden", "");
+  $("drawer-backdrop")?.removeAttribute("hidden");
+  aux.hidden = false;
+  body.innerHTML = "";
+  const titles = { watcher: "Folder Watcher & Untracked Inbox", demos: "Export Unsigned Demos (APFS)", settings: "Studio Settings & Diagnostics" };
+  if ($("aux-drawer-title")) $("aux-drawer-title").textContent = titles[kind] || "Studio Vault";
+  if (kind === "watcher") renderWatcherDrawer(body);
+  else if (kind === "demos") renderDemosDrawer(body);
+  else if (kind === "settings") renderSettingsDrawer(body);
+}
+
+async function refreshProjectAndBoard(payload = {}) {
+  const pid = payload?.projectId || payload?.project_id || S.activeProjectId;
+  try {
+    if (Array.isArray(payload?.projects)) S.projects = payload.projects;
+    if (pid) {
+      const detail = payload?.detail || (await api("get_project_detail", { project_id: pid }));
+      upsertProjectCard(detail?.card);
+      if (S.activeProjectId === pid && S.activeDrawer === "project") {
+        S.activeDetail = detail;
+        renderProjectDrawerContents(detail, { skipFocusedMetadata: true });
+      }
+      if (S.player.projectId === pid && Array.isArray(detail?.markers)) {
+        S.player.markers = detail.markers;
+        Bus.emit("wave:pins-refresh", { markers: detail.markers });
+      }
+    } else if (!payload?.projects) S.projects = await api("list_projects");
+    syncBoardUI();
+  } catch (err) { console.warn("[app] Refresh warning:", err); }
+}
+
+async function handleAddStudioFolder() {
+  let folder = await api("choose_folder").catch(() => null);
+  if (!folder) {
+    const inp = el("input", { type: "text", className: "set-input mono", placeholder: "~/Music/Ableton" });
+    const ok = await modal({
+      title: "Add Watched Studio Folder",
+      body: el("div", { className: "form-stack" }, [el("span", { className: "field-label" }, "Folder Path (~ supported)"), inp]),
+      buttons: [{ label: "Cancel", value: false }, { label: "Add & Scan", value: true, primary: true }],
+    });
+    if (!ok || !inp.value.trim()) return;
+    folder = inp.value.trim();
+  }
+  try {
+    const res = await api("watcher_add_root", { folder });
+    if (res.watcher) S.watcher = res.watcher;
+    if (res.settings) S.settings = res.settings;
+    if (Array.isArray(res.projects)) S.projects = res.projects;
+    toast(`Indexed ${res.scan?.scanned ?? 0} project(s) from ${folder}`, { kind: "ok" });
+    syncBoardUI();
+  } catch (err) { toast(`Add folder failed: ${err.message}`, { kind: "error" }); }
+}
+
+async function handleDroppedPaths(paths) {
+  $("drop-overlay")?.setAttribute("hidden", "");
+  dragDepth = 0;
+  if (!Array.isArray(paths) || !paths.length) return;
+  try {
+    const res = await api("handle_dropped_paths", { paths, active_project_id: S.activeProjectId || S.player.projectId || null });
+    if (Array.isArray(res.projects)) S.projects = res.projects;
+    if (res.tracked_projects?.length) {
+      toast(`Tracked ${res.tracked_projects.length} Ableton project(s)`, { kind: "ok" });
+      await openProjectDrawer(res.tracked_projects[0], "metadata");
+    }
+    if (res.imported_bounces?.length || res.updated_artwork?.length) {
+      toast(res.imported_bounces?.length ? `Imported ${res.imported_bounces.length} bounce(s)` : "Updated cover artwork", { kind: "ok" });
+      await refreshProjectAndBoard({ projectId: S.activeProjectId || S.player.projectId });
+    }
+    for (const sk of res.skipped || []) toast(`${sk.path}: ${sk.reason}`, { kind: "warn" });
+    syncBoardUI();
+  } catch (err) { toast(`Drop failed: ${err.message}`, { kind: "error" }); }
+}
+
+async function pollNoticesTick() {
+  if (pollBusy) return;
+  pollBusy = true;
+  try {
+    const notices = await api("poll_notices");
+    if (Array.isArray(notices) && notices.length) {
+      let needWatcher = false;
+      for (const n of notices) {
+        toast(n.title ? `${n.title}: ${n.message}` : n.message, { kind: ["ok", "warn", "error"].includes(n.kind) ? n.kind : "info" });
+        if (n.kind === "watcher" || n.kind === "discovery") needWatcher = true;
+        if (n.project_id && n.project_id === S.activeProjectId && S.activeDrawer === "project") await refreshProjectAndBoard({ projectId: n.project_id });
+      }
+      if (needWatcher) {
+        S.watcher = await api("watcher_status").catch(() => S.watcher);
+        S.discoveryItems = await api("discovery_list", { state: "pending" }).catch(() => S.discoveryItems);
+      }
+      S.projects = await api("list_projects").catch(() => S.projects);
+      syncBoardUI();
+    }
+  } catch (_err) { /* retry next tick */ } finally { pollBusy = false; }
+}
+
+function bindShellEvents() {
+  const goHome = async () => { closeAllDrawers(); await api("close_session").catch(() => {}); switchScreen("hub"); };
+  $("btn-home")?.addEventListener("click", goHome);
+  $("brand-lockup")?.addEventListener("click", goHome);
+  $("brand-lockup")?.addEventListener("keydown", (e) => { if (e.key === "Enter") goHome(); });
+  for (const [id, mode] of [["btn-enter-board", "board"], ["btn-enter-table", "table"], ["btn-view-board", "board"], ["btn-view-table", "table"], ["btn-view-feedback", "feedback"]]) {
+    $(id)?.addEventListener("click", () => switchScreen("workspace", mode));
+  }
+  for (const [id, drawer] of [["btn-watcher-pill", "watcher"], ["btn-hub-watcher", "watcher"], ["btn-demos-open", "demos"], ["btn-hub-demos", "demos"], ["btn-settings", "settings"]]) {
+    $(id)?.addEventListener("click", () => openAuxDrawer(drawer));
+  }
+  $("btn-hub-add-folder")?.addEventListener("click", handleAddStudioFolder);
+  $("btn-shortcuts")?.addEventListener("click", openShortcutsModal);
+  $("btn-scan-now")?.addEventListener("click", async () => {
+    toast("Scanning studio library...", { kind: "info", ttl: 1800 });
+    try {
+      const res = await api("scan_library", { force: false });
+      S.projects = res.projects || S.projects;
+      S.discoveryItems = await api("discovery_list", { state: "pending" }).catch(() => S.discoveryItems);
+      syncBoardUI();
+    } catch (err) { toast(`Rescan failed: ${err.message}`, { kind: "error" }); }
+  });
+  for (const id of ["drawer-backdrop", "btn-close-project-drawer", "btn-close-aux-drawer"]) $(id)?.addEventListener("click", closeAllDrawers);
+  $("proj-drawer-status-select")?.addEventListener("change", (ev) => { if (S.activeProjectId) changeProjectStatus(S.activeProjectId, ev.target.value); });
+  $("btn-open-ableton")?.addEventListener("click", () => {
+    const t = S.activeDetail?.active_als_path_tilde || S.activeDetail?.project_dir_tilde;
+    if (t) api("open_in_ableton", { als_path: t }).catch((e) => toast(e.message, { kind: "error" }));
+  });
+  $("btn-reveal-finder")?.addEventListener("click", () => {
+    const t = S.activeDetail?.song_folder_tilde || S.activeDetail?.project_dir_tilde;
+    if (t) api("reveal_in_finder", { target_path: t }).catch((e) => toast(e.message, { kind: "error" }));
+  });
+  $("btn-commit-dirty")?.addEventListener("click", async () => {
+    if (!S.activeProjectId) return;
+    try {
+      const res = await api("git_commit_now", { project_id: S.activeProjectId, message: "Studio checkpoint" });
+      toast(res.subject || "Committed changes", { kind: "ok" });
+      await refreshProjectAndBoard({ projectId: S.activeProjectId });
+    } catch (err) { toast(err.message, { kind: "error" }); }
+  });
+  $("proj-drawer-tabs")?.addEventListener("click", (ev) => { const btn = ev.target?.closest?.("button[data-tab]"); if (btn) switchProjectTab(btn.dataset.tab); });
+
+  window.__vaultHandleDrop = handleDroppedPaths;
+  window.addEventListener("dragenter", (ev) => { if (Array.from(ev.dataTransfer?.types || []).includes("Files")) { dragDepth += 1; $("drop-overlay")?.removeAttribute("hidden"); } });
+  window.addEventListener("dragleave", (ev) => { if (Array.from(ev.dataTransfer?.types || []).includes("Files") && --dragDepth <= 0) { dragDepth = 0; $("drop-overlay")?.setAttribute("hidden", ""); } });
+  window.addEventListener("drop", () => { dragDepth = 0; $("drop-overlay")?.setAttribute("hidden", ""); });
+}
+
+async function bootstrap() {
+  bindShellEvents(); initBoard(); initKeyboard(); initWave(); initPlayer(); initFeedbackPanel();
+  Bus.on("project:open", ({ projectId, project_id, tab } = {}) => openProjectDrawer(projectId || project_id, tab));
+  Bus.on("project:selected", ({ projectId, project_id, tab } = {}) => openProjectDrawer(projectId || project_id, tab));
+  Bus.on("project:refresh", refreshProjectAndBoard);
+  Bus.on("projects:refresh", refreshProjectAndBoard);
+  Bus.on("projects:reload", () => refreshProjectAndBoard({}));
+  Bus.on("watcher:update", (st) => { if (st) { S.watcher = st; updateTopbarAndHub(); } });
+  Bus.on("discovery:update", (items) => { if (Array.isArray(items)) { S.discoveryItems = items; updateTopbarAndHub(); } });
+  Bus.on("settings:updated", (cfg) => { if (cfg) { S.settings = cfg; updateTopbarAndHub(); } });
+  Bus.on("view:switch", ({ view }) => switchScreen("workspace", view));
+  Bus.on("screen:workspace", () => { if (S.screen !== "workspace") switchScreen("workspace", S.viewMode); });
+  Bus.on("drawer:close", closeAllDrawers);
+  Bus.on("drawer:open", ({ drawer }) => openAuxDrawer(drawer));
+  Bus.on("filters:changed", () => { renderFilterBar(); if (S.screen === "workspace") renderWorkspaceView(); updateFooter(); });
+  Bus.on("stats:refresh", updateTopbarAndHub);
+  Bus.on("playback:state", () => { if ($("player-monogram")) $("player-monogram").textContent = (S.player.projectTitle || "SV").slice(0, 2).toUpperCase(); });
+  try {
+    const boot = await api("bootstrap_state");
+    Object.assign(S, {
+      version: boot.version || S.version, appName: boot.app_name || S.appName, settings: boot.settings || {},
+      viewMode: boot.settings?.default_view_mode || S.viewMode,
+      staticDefaults: boot.static_defaults || S.staticDefaults, projects: Array.isArray(boot.projects) ? boot.projects : [],
+      watcher: boot.watcher || S.watcher, discoveryItems: Array.isArray(boot.discovery_items) ? boot.discovery_items : [], scanning: Boolean(boot.scanning),
+    });
+  } catch (err) { toast(`Bootstrap error: ${err.message}`, { kind: "error" }); }
+  initFilters(); switchScreen("hub"); window.setInterval(pollNoticesTick, 2000);
+}
+
+bootstrap();
+export { playProjectBounce, togglePlayPause, seekRelative, openQuickMarkerPopover };

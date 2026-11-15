@@ -1,0 +1,107 @@
+# Studio Vault (`v0.1.0`)
+
+**Version**: `0.1.0`  
+**Bundle Identifier**: `com.studiovault.app`  
+**Platform**: macOS 13+ (Apple Silicon & Intel, Cocoa `WKWebView` + SQLite WAL + Vanilla ES Modules)
+
+**Studio Vault** is a standalone native macOS desktop application for version-controlling **Ableton Live (`.als`)** sessions, organizing tracks across a 10-stage studio production pipeline, auditioning WAV/AIFF/FLAC/MP3 studio bounces on a 60fps Retina waveform player, and capturing `@ MM:SS` timestamped mix feedback synchronized directly into each song's Git-tracked `project.json`.
+
+---
+
+## Key Capabilities
+
+- **10-Stage Studio Lifecycle & Table Workspace**: Kanban status board (`Spark`, `WIP`, `Needing Vocals`, `Feedback Required`, `Ready to Send`, `Signed / Unreleased`, `Signed / Released`, `Archived`, `DJ Mix - Primary`, `DJ Mix - Guest`), sortable table view, and dedicated Open Feedback view with dual-level macOS Finder color tag sync.
+- **3-Source Audio Bounce Player & `@ MM:SS` Feedback**: Indexes studio bounces across `<Song>/Masters/`, in-project `Demos/`, and configured External Bounce Folders, plus zero-space APFS Copy-on-Write (`cp -c`) bounce import. Streams audio via loopback `HTTP 206 Partial Content` with instant 800-bin PCM peak waveforms (`RIFF/WAVE` & `FORM/AIFF`), A/B mix switching, and 1-key (`M`) timestamped feedback pins (`[ ]` / `[x]`).
+- **Dual Persistence (`SQLite WAL` + `project.json` + Debounced Git)**: Fast `< 5 ms` board queries and waveform `BLOB` caching in `~/Library/Application Support/Studio Vault/studio_vault.db`, paired with atomic dual-writes to `<Song_Project>/project.json` (`notes[]`, `feedback_markers[]`, collaborators, Camelot key, BPM, album, label, links) and a `15s` debounced `GitSyncQueue` (flushed automatically on project switch, session close, or app quit).
+- **Multi-Root `kqueue` Watcher & Spotlight Discovery**: Monitors multiple studio folders via macOS kernel `kqueue` events (`NOTE_WRITE | NOTE_RENAME | NOTE_DELETE | NOTE_ATTRIB`) for atomic `Cmd+S` semantic `.als` auto-commits, coordinates safely with `com.antigravity.ableton-manager.watcher`, and discovers untracked `.als` projects via macOS Spotlight (`mdfind`) with per-folder `auto_track` or `prompt` rules.
+- **Splice-Style Git History, Semantic `.als` Diffs & Unsigned Demo Exporter**: Inspect commit timelines, run musical XML diffs between `.als` revisions, activate/pin multi-mix `.als` cuts, run repository health diagnostics, and APFS-clone unsigned WIP/Ready-to-Send bounces into a promo export folder.
+
+---
+
+## Quick Start
+
+### 1. Launch from Source (Finder or Terminal)
+
+Double-click **`Start Studio Vault.command`** in Finder, or run from macOS `zsh`:
+
+```zsh
+cd ~/Documents/antigravity/studio-vault
+./Start\ Studio\ Vault.command
+```
+
+The launcher bootstraps `.venv` via `/usr/bin/python3` if missing, installs `requirements.txt`, stops any stale source instance, and opens the native Cocoa window.
+
+### 2. Run in Browser Development Mode
+
+```zsh
+.venv/bin/python main.py --dev --port 8770
+```
+
+Prints the token-authenticated loopback URL (`http://127.0.0.1:8770/?t=<SESSION_TOKEN>`) for browser inspection while preserving strict `X-Vault-Token` and `Host` DNS-rebinding protections.
+
+---
+
+## Keyboard Shortcuts
+
+| Key | Action |
+| :--- | :--- |
+| `Space` | Play / Pause active studio bounce |
+| `Left` / `Right` | Seek `-5s` / `+5s` (`Shift` for `-15s` / `+15s`) |
+| `M` | Drop `@ MM:SS` timestamped feedback marker at playhead |
+| `Z` | Undo last project status move |
+| `/` | Focus instant search bar |
+| `1` / `2` / `3` | Switch Workspace: `Board` / `Table` / `Open Feedback` |
+| `H` or `?` | Open Keyboard Shortcuts modal |
+| `Esc` | Close active popover, modal, or drawer |
+
+---
+
+## Configuration & Environment Variables
+
+User preferences persist in SQLite (`settings` table) alongside static defaults in `studio_vault/config/defaults.json`—zero hardcoded user paths are stored in source files:
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `STUDIO_VAULT_CONFIG_DIR` | `~/Library/Application Support/Studio Vault` | Override directory for `studio_vault.db` and runtime state |
+| `STUDIO_VAULT_DEBUG` | `0` | Set to `1` to enable `DEBUG` logs and `WKWebView` WebInspector |
+
+---
+
+## Testing & Standalone `.app` Packaging
+
+Install developer dependencies (`pytest`, `pyinstaller`, `dmgbuild`):
+
+```zsh
+/usr/bin/python3 -m venv .venv
+.venv/bin/pip install -r requirements-dev.txt
+```
+
+Run the segmented test suite:
+
+```zsh
+.venv/bin/pytest -m "not slow"    # Fast unit, SQLite, HTTP 206, PCM waveform & ES/CSS contract suite
+.venv/bin/pytest                  # Full suite including Git subprocess & watcher integration tests
+```
+
+Build the standalone macOS application (`dist/Studio Vault.app`, Gatekeeper `.zip`, and `.dmg`) with the automated `otool -L` Homebrew linkage verification gate:
+
+```zsh
+./build_mac_app.sh                # Full build (.app + .zip + .dmg)
+./build_mac_app.sh --skip-dmg     # Fast CI build (.app + .zip + otool -L gate)
+```
+
+Optional Developer ID signing and notarization environment hooks:
+
+```zsh
+CODESIGN_IDENTITY="Developer ID Application: <TEAM_NAME>" \
+NOTARY_PROFILE="<KEYCHAIN_NOTARY_PROFILE>" \
+./build_mac_app.sh
+```
+
+---
+
+## Architecture & Plans
+
+- Executive roadmap: [PLAN.md](./PLAN.md)
+- Plan registry: [docs/plans/index.md](./docs/plans/index.md)
+- Initial architecture archive: [docs/plans/archive/01_initial_studio_vault_architecture.md](./docs/plans/archive/01_initial_studio_vault_architecture.md)

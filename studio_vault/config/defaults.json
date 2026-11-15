@@ -1,0 +1,108 @@
+{
+  "version": "0.1.0",
+  "ableton_skill_dir": "~/.gemini/config/skills/ableton-manager",
+  "legacy_demo_config_path": "~/Documents/ableton-project.mgmt/config.json",
+  "ableton_app_path": "/Applications/Ableton Live 12 Suite.app",
+  "git_note_debounce_sec": 15.0,
+  "watcher_debounce_sec": 2.5,
+  "scaffold_debounce_sec": 5.0,
+  "pause_on_marker_hotkey": false,
+  "spotlight_discovery_enabled": true,
+  "spotlight_default_policy": "prompt",
+  "demo_export_dir": "~/Downloads/Studio Vault Demos",
+  "demo_excluded_statuses": [
+    "signed/unreleased",
+    "signed/released",
+    "archived",
+    "dj_mix_hoe",
+    "dj_mix_other"
+  ],
+  "preferred_audio_extensions": [".wav", ".aif", ".aiff", ".flac", ".mp3", ".m4a"],
+  "watcher_ignored_dirs": [
+    ".git",
+    "Backup",
+    "Samples",
+    "Masters",
+    "Demos",
+    "Artwork",
+    "Ableton Project Info",
+    "OLD"
+  ],
+  "spotlight_ignored_fragments": [
+    "/.Trash/",
+    "/Library/",
+    "/Backup/",
+    "/Samples/",
+    "/Ableton Project Info/",
+    "/node_modules/",
+    "/.git/"
+  ],
+  "project_types": [
+    "original",
+    "remix",
+    "bootleg",
+    "edit",
+    "radio_show",
+    "dj_mix"
+  ],
+  "master_types": [
+    "unmastered",
+    "pre-master",
+    "self-master",
+    "commercial-master",
+    "instrumental-master",
+    "acapella-master",
+    "dub-master",
+    "demo"
+  ],
+  "note_categories": [
+    "general",
+    "session",
+    "arrangement",
+    "todo",
+    "collaborator"
+  ],
+  "marker_categories": [
+    "mix",
+    "arrangement",
+    "sound_design",
+    "mastering",
+    "vocal",
+    "general"
+  ],
+  "supported_links": [
+    "spotify",
+    "apple_music",
+    "soundcloud",
+    "beatport",
+    "traxsource",
+    "bandcamp",
+    "hypeddit"
+  ],
+  "status_lifecycle": [
+    {"key": "spark", "label": "Spark", "color": "#18A0FB", "finder_tag": "Blue"},
+    {"key": "wip", "label": "WIP", "color": "#F7C948", "finder_tag": "Yellow"},
+    {"key": "needing vocals", "label": "Needing Vocals", "color": "#F7C948", "finder_tag": "Yellow"},
+    {"key": "feedback required", "label": "Feedback Required", "color": "#FF7A1A", "finder_tag": "Orange"},
+    {"key": "ready to send", "label": "Ready to Send", "color": "#4BE3A0", "finder_tag": "Green"},
+    {"key": "signed/unreleased", "label": "Signed / Unreleased", "color": "#7C5CFF", "finder_tag": "Purple"},
+    {"key": "signed/released", "label": "Signed / Released", "color": "#8A8F98", "finder_tag": "Gray"},
+    {"key": "archived", "label": "Archived", "color": "#636872", "finder_tag": "Gray"},
+    {"key": "dj_mix_hoe", "label": "DJ Mix - Primary", "color": "#FF2D55", "finder_tag": "Red"},
+    {"key": "dj_mix_other", "label": "DJ Mix - Guest", "color": "#FF2D55", "finder_tag": "Red"}
+  ],
+  "camelot_map": {
+    "ab minor": "1A", "g# minor": "1A", "b major": "1B", "cb major": "1B",
+    "eb minor": "2A", "d# minor": "2A", "f# major": "2B", "gb major": "2B",
+    "bb minor": "3A", "a# minor": "3A", "db major": "3B", "c# major": "3B",
+    "f minor": "4A", "ab major": "4B", "g# major": "4B",
+    "c minor": "5A", "eb major": "5B", "d# major": "5B",
+    "g minor": "6A", "bb major": "6B", "a# major": "6B",
+    "d minor": "7A", "f major": "7B",
+    "a minor": "8A", "c major": "8B",
+    "e minor": "9A", "g major": "9B",
+    "b minor": "10A", "d major": "10B",
+    "f# minor": "11A", "gb minor": "11A", "a major": "11B",
+    "db minor": "12A", "c# minor": "12A", "e major": "12B"
+  }
+}

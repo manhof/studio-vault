@@ -1,0 +1,74 @@
+/**
+ * Central application state singleton for Studio Vault.
+ */
+
+export const S = {
+  version: "0.1.0",
+  appName: "Studio Vault",
+  screen: "hub", // "hub" | "workspace"
+  viewMode: "board", // "board" | "table" | "feedback"
+  focusMode: false,
+  scanning: false,
+
+  settings: {},
+  staticDefaults: {
+    status_lifecycle: [],
+    project_types: [],
+    master_types: [],
+    note_categories: [],
+    marker_categories: [],
+    supported_links: [],
+  },
+
+  projects: [],
+  filteredProjects: [],
+
+  filters: {
+    search: "",
+    status: "",
+    projectType: "",
+    collaborator: "",
+    onlyOpenFeedback: false,
+    sortBy: "updated_desc", // "updated_desc" | "title_asc" | "bpm_asc" | "feedback_desc"
+  },
+
+  // Active Track Workspace Drawer
+  activeProjectId: null,
+  activeDetail: null, // { project, card, versions, bounces, notes, markers, commits, health }
+  activeDrawer: null, // null | "project" | "watcher" | "demos" | "settings" | "shortcuts"
+  activeProjectTab: "feedback", // "feedback" | "metadata" | "git" | "mixes"
+
+  // Audio Player & Waveform State
+  player: {
+    projectId: null,
+    projectTitle: "",
+    projectArtist: "",
+    bounceId: null,
+    bounceFileKey: "",
+    mixVersion: "Original Mix",
+    bounces: [],
+    playing: false,
+    currentTime: 0,
+    duration: 0,
+    volume: 1.0,
+    muted: false,
+    peaks: null, // Uint8Array(800)
+    markers: [],
+    showAllBounceMarkers: false,
+  },
+
+  watcher: {
+    running: false,
+    watched_roots: [],
+    watched_fd_count: 0,
+    launchd: {},
+  },
+  discoveryItems: [],
+  lastStatusUndo: null, // { projectId, prevStatus, newStatus }
+};
+
+export function statusMeta(statusKey) {
+  const list = S.staticDefaults?.status_lifecycle || [];
+  const found = list.find((item) => item.key === statusKey);
+  return found || { key: statusKey || "wip", label: statusKey || "WIP", color: "#8A8F98" };
+}

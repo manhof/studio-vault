@@ -1,0 +1,186 @@
+"""Git timeline, semantic .als diffing, checkpoints, rollbacks, Doctor, and Lookup RPC mixin."""
+
+from __future__ import annotations
+
+import logging
+import subprocess
+from typing import TYPE_CHECKING, Any
+
+from studio_vault.config.paths import sanitize_tilde
+from studio_vault.storage.json_sync import ProjectJsonSync
+from studio_vault.types import GitCommitDTO
+
+if TYPE_CHECKING:
+    from studio_vault.core import (
+        DoctorService,
+        GitTimelineService,
+        LookupService,
+        SkillBridge,
+    )
+    from studio_vault.storage import GitSyncQueue, StudioStorage
+
+logger = logging.getLogger("studio_vault.backend")
+
+
+class GitApiMixin:
+    """RPC endpoints for Git commits, .als diffs/pins/rollbacks, Doctor checks, and catalog lookup."""
+
+    storage: StudioStorage
+    skill_bridge: SkillBridge
+    git_timeline: GitTimelineService
+    doctor_service: DoctorService
+    lookup_service: LookupService
+    git_queue: GitSyncQueue
+
+    def _require_project_row(self, project_id: str) -> dict[str, Any]:
+        row = self.storage.get_project_row(project_id)
+        if row is None:
+            raise KeyError(f"Project not found: {project_id}")
+        return row
+
+    def api_git_timeline(self, project_id: str, limit: int = 40) -> list[GitCommitDTO]:
+        return self.git_timeline.list_commits(project_id, limit=int(limit))
+
+    def api_git_diff_als(
+        self,
+        project_id: str,
+        als_filename: str | None = None,
+        rev_old: str = "HEAD~1",
+        rev_new: str = "WORKTREE",
+    ) -> dict[str, Any]:
+        return self.git_timeline.diff_als(
+            project_id,
+            als_filename=als_filename,
+            rev_old=rev_old,
+            rev_new=rev_new,
+        )
+
+    def api_git_commit_now(
+        self, project_id: str, message: str | None = None
+    ) -> dict[str, Any]:
+        row = self._require_project_row(project_id)
+        clean_msg = (message or "").strip() or "Session checkpoint"
+        try:
+            res = self.skill_bridge.commit_checkpoint(row["project_dir"], clean_msg)
+        except subprocess.CalledProcessError as exc:
+            out_txt = f"{exc.stdout or ''} {exc.stderr or ''}".lower()
+            if "nothing to commit" in out_txt or "working tree clean" in out_txt:
+                self.storage.set_project_dirty_git(project_id, False)
+                return {
+                    "ok": True,
+                    "noop": True,
+                    "subject": "Working tree clean",
+                    "details": [],
+                    "commits": self.git_timeline.list_commits(project_id, limit=40),
+                }
+            logger.warning(
+                "Git checkpoint failed for %s: %s", sanitize_tilde(row["project_dir"]), exc
+            )
+            raise RuntimeError(f"Git commit failed: {sanitize_tilde(str(exc))}") from exc
+
+        ProjectJsonSync.ingest_project_json(
+            self.storage, row["song_folder"], row["project_dir"], row.get("git_dir"), force=True
+        )
+        self.storage.set_project_dirty_git(project_id, False)
+        commits = self.git_timeline.list_commits(project_id, limit=40)
+        return {
+            "ok": True,
+            "subject": sanitize_tilde(str(res.get("subject") or clean_msg)),
+            "details": [sanitize_tilde(str(d)) for d in (res.get("details") or [])],
+            "commits": commits,
+        }
+
+    def api_git_activate_als(self, project_id: str, filename: str) -> dict[str, Any]:
+        row = self._require_project_row(project_id)
+        res = self.skill_bridge.activate_als(row["project_dir"], filename)
+        ProjectJsonSync.ingest_project_json(
+            self.storage, row["song_folder"], row["project_dir"], row.get("git_dir"), force=True
+        )
+        active = str(res.get("active_als") or filename)
+        self.git_queue.schedule(project_id, f"active .als -> {active}")
+        return {
+            "ok": True,
+            "active_als": active,
+            "meta_path_tilde": sanitize_tilde(res.get("meta_path")),
+            "versions": self.storage.list_als_versions(project_id),
+        }
+
+    def api_git_pin_als(
+        self, project_id: str, filename: str, pinned: bool = True
+    ) -> dict[str, Any]:
+        row = self._require_project_row(project_id)
+        res = self.skill_bridge.pin_als(row["project_dir"], filename, bool(pinned))
+        ProjectJsonSync.ingest_project_json(
+            self.storage, row["song_folder"], row["project_dir"], row.get("git_dir"), force=True
+        )
+        verb = "pinned" if pinned else "unpinned"
+        self.git_queue.schedule(project_id, f"{verb} {res.get('filename') or filename}")
+        return {
+            "ok": True,
+            "filename": res.get("filename") or filename,
+            "pinned": bool(pinned),
+            "pinned_files": list(res.get("pinned_files") or []),
+            "versions": self.storage.list_als_versions(project_id),
+        }
+
+    def api_git_restore_version(
+        self,
+        project_id: str,
+        commit_hash: str,
+        als_filename: str | None = None,
+    ) -> dict[str, Any]:
+        res = self.git_timeline.restore_version(
+            project_id, commit_hash, als_filename=als_filename
+        )
+        self.push_notice(  # type: ignore[attr-defined]
+            "info",
+            "Version Restored",
+            f"Restored {res.get('als_file')} from {commit_hash[:7]}.",
+            project_id=project_id,
+        )
+        return {
+            **res,
+            "versions": self.storage.list_als_versions(project_id),
+            "commits": self.git_timeline.list_commits(project_id, limit=30),
+        }
+
+    def api_git_experiment_branch(
+        self,
+        project_id: str,
+        branch_name: str,
+        commit_hash: str | None = None,
+    ) -> dict[str, Any]:
+        res = self.git_timeline.create_experiment_branch(
+            project_id, branch_name, commit_hash=commit_hash
+        )
+        self.push_notice(  # type: ignore[attr-defined]
+            "info",
+            "Experiment Branch Active",
+            f"Switched to branch '{res.get('branch')}'.",
+            project_id=project_id,
+        )
+        return res
+
+    def api_doctor_check(
+        self, project_id: str, als_filename: str | None = None
+    ) -> dict[str, Any]:
+        return self.doctor_service.check_project(project_id, als_filename=als_filename)
+
+    def api_online_lookup(
+        self,
+        project_id: str,
+        title: str | None = None,
+        artist: str | None = None,
+        apply_result: bool = False,
+        download_cover: bool = False,
+    ) -> dict[str, Any]:
+        res = self.lookup_service.lookup_project(
+            project_id,
+            title=title,
+            artist=artist,
+            apply=bool(apply_result),
+            download_cover=bool(download_cover),
+        )
+        if apply_result and res.get("applied"):
+            self.git_queue.schedule(project_id, "applied online catalog metadata")
+        return res
