@@ -1,6 +1,6 @@
-# Studio Vault (`v0.2.0`)
+# Studio Vault (`v0.3.0`)
 
-**Version**: `0.2.0`  
+**Version**: `0.3.0`  
 **Bundle Identifier**: `com.studiovault.app`  
 **Platform**: macOS 13+ (Apple Silicon & Intel, Cocoa `WKWebView` + SQLite WAL + Vanilla ES Modules)
 
@@ -16,6 +16,7 @@
 - **Multi-Root `kqueue` Watcher & Spotlight Discovery**: Monitors multiple studio folders via macOS kernel `kqueue` events (`NOTE_WRITE | NOTE_RENAME | NOTE_DELETE | NOTE_ATTRIB`) for atomic `Cmd+S` semantic `.als` auto-commits, coordinates safely with `com.antigravity.ableton-manager.watcher`, and discovers untracked `.als` projects via macOS Spotlight (`mdfind`) with per-folder `auto_track` or `prompt` rules.
 - **Splice-Style Git History, Semantic `.als` Diffs & Unsigned Demo Exporter**: Inspect commit timelines, run musical XML diffs between `.als` revisions, activate/pin multi-mix `.als` cuts, run repository health diagnostics, and APFS-clone unsigned WIP/Ready-to-Send bounces into a promo export folder.
 - **At-a-Glance "Latest Change" Spotlight & Customizable Appearance (`v0.2.0`)**: Pinned Latest Change banner in every track drawer (plus card/table previews) showing the newest `.als` musical delta, feedback marker, note, or bounce with one-click `View Diff →`, paired with `12px`–`22px` live UI font scaling (`⌘+`/`⌘-`/`⌘0`), High-Contrast Dark / Daylight Light / Warm Console / Midnight Teal presets, and custom UI + status color pickers.
+- **Multi-Select Filters, Credit Normalization & Direct `.als` Launch (`v0.3.0`)**: Multi-select checkbox popovers for **Statuses**, **Types**, and **Collaborators** (`Any` / `All` / `Solo` + live cross-counts + removable filter pills + filtered Kanban columns), deterministic credit normalization (`primary_artist` role resolution, BPM/key sketch cleanup, compound co-producer splitting, and optional 1-click `project.json` sync), and direct 1-click **`.als` / `Open .als`** launch buttons on Kanban cards, Studio Table rows, and Open Feedback items.
 
 ---
 
@@ -108,3 +109,4 @@ NOTARY_PROFILE="<KEYCHAIN_NOTARY_PROFILE>" \
 - Plan registry: [docs/plans/index.md](./docs/plans/index.md)
 - Initial architecture archive: [docs/plans/archive/01_initial_studio_vault_architecture.md](./docs/plans/archive/01_initial_studio_vault_architecture.md)
 - Readability, themes & latest-change archive (`v0.2.0`): [docs/plans/archive/02_readability_themes_and_latest_change.md](./docs/plans/archive/02_readability_themes_and_latest_change.md)
+- Multi-select filters, credit engine & direct `.als` launch archive (`v0.3.0`): [docs/plans/archive/03_multiselect_credits_and_als_launch.md](./docs/plans/archive/03_multiselect_credits_and_als_launch.md)

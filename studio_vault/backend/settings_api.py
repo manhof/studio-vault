@@ -24,6 +24,8 @@ class SettingsApiMixin:
     git_queue: GitSyncQueue
 
     def api_settings_get(self) -> dict[str, Any]:
+        if not self._settings.primary_artist:
+            self._settings = self.storage.get_settings()
         return self._settings.to_dict()
 
     settings_get = api_settings_get
@@ -32,6 +34,10 @@ class SettingsApiMixin:
         self, patch: dict[str, Any] | None = None, **extra: Any
     ) -> dict[str, Any]:
         updates = {**extra, **(patch or {})}
+        if "primary_artist" in updates and updates["primary_artist"] is None:
+            updates["primary_artist"] = ""
+        if "primary_artist_aliases" in updates and updates["primary_artist_aliases"] is None:
+            updates["primary_artist_aliases"] = []
         prev_watched = list(self._settings.watched_library_dirs)
         prev_watcher_en = bool(self._settings.watcher_enabled)
         prev_spot_en = bool(self._settings.spotlight_discovery_enabled)

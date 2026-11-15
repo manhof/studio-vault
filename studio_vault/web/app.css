@@ -1,6 +1,7 @@
 /* Studio Vault modular stylesheet manifest */
 @import url("./css/base.css");
 @import url("./css/hub_and_board.css");
+@import url("./css/filters_and_chips.css");
 @import url("./css/player_and_wave.css");
 @import url("./css/workspace_drawers.css");
 @import url("./css/responsive.css");

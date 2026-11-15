@@ -54,7 +54,7 @@ function updateFooter() {
 }
 
 function updateTopbarAndHub() {
-  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.2.0"}`;
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.3.0"}`;
   const running = Boolean(S.watcher?.running);
   $("watcher-dot")?.classList.toggle("connected", running);
   if ($("watcher-label")) $("watcher-label").textContent = running ? "Watcher Live" : "Watcher Off";
@@ -294,7 +294,7 @@ function bindShellEvents() {
   });
   for (const id of ["drawer-backdrop", "btn-close-project-drawer", "btn-close-aux-drawer"]) $(id)?.addEventListener("click", closeAllDrawers);
   $("proj-drawer-status-select")?.addEventListener("change", (ev) => { if (S.activeProjectId) changeProjectStatus(S.activeProjectId, ev.target.value); });
-  $("btn-open-ableton")?.addEventListener("click", () => { const t = S.activeDetail?.active_als_path_tilde || S.activeDetail?.project_dir_tilde; if (t) api("open_in_ableton", { als_path: t }).catch((e) => toast(e.message, { kind: "error" })); });
+  $("btn-open-ableton")?.addEventListener("click", () => { if (S.activeProjectId) api("open_project_als", { project_id: S.activeProjectId }).then((r) => toast(`Opening ${r.als_file || "session"} in Ableton Live...`, { kind: "ok" })).catch((e) => toast(e.message, { kind: "error" })); });
   $("btn-reveal-finder")?.addEventListener("click", () => { const t = S.activeDetail?.song_folder_tilde || S.activeDetail?.project_dir_tilde; if (t) api("reveal_in_finder", { target_path: t }).catch((e) => toast(e.message, { kind: "error" })); });
   $("btn-commit-dirty")?.addEventListener("click", async () => {
     if (!S.activeProjectId) return;

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from collections.abc import Sequence
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,10 @@ from typing import Any
 from studio_vault.config.paths import expand_path, sanitize_tilde, stable_id
 from studio_vault.config.settings import camelot_for_scale
 from studio_vault.core.activity_summary import summarize_row_last_change
+from studio_vault.core.credit_normalizer import (
+    build_sibling_credit_map, filter_cards_by_collaborators,
+    infer_primary_artist_from_rows, normalize_project_credits,
+)
 from studio_vault.storage.connection import utc_now_iso
 from studio_vault.types import AlsVersionDTO, ProjectCardSummary
 
@@ -25,9 +30,7 @@ _PROJECT_COLS = (
     "created_at, updated_at"
 )
 _PROJECT_UPDATE_SET = ", ".join(
-    f"{c.strip()} = excluded.{c.strip()}"
-    for c in _PROJECT_COLS.split(",")
-    if c.strip() != "project_id"
+    f"{c.strip()} = excluded.{c.strip()}" for c in _PROJECT_COLS.split(",") if c.strip() != "project_id"
 )
 _SEARCH_COLS = (
     "p.title", "p.artist", "p.remixer", "p.genre", "p.scale", "p.camelot",
@@ -64,19 +67,29 @@ def _to_float_or_none(val: Any) -> float | None:
 
 
 def _decode_project_row(row: sqlite3.Row) -> dict[str, Any]:
-    out = dict(row)
-    out["featured_artists"] = list(_parse_json(row["featured_artists_json"], []))
-    out["collaborators"] = list(_parse_json(row["collaborators_json"], []))
-    out["pinned_files"] = list(_parse_json(row["pinned_files_json"], []))
-    out["release"] = dict(_parse_json(row["release_json"], {}))
-    out["mastering"] = dict(_parse_json(row["mastering_meta_json"], {}))
-    out["artwork"] = dict(_parse_json(row["artwork_json"], {}))
-    out["history"] = list(_parse_json(row["history_json"], []))
-    out["health"] = dict(_parse_json(row["health_json"], {}))
-    out["dirty_git"] = bool(row["dirty_git"])
-    out["project_dir_tilde"] = sanitize_tilde(str(row["project_dir"]))
-    out["song_folder_tilde"] = sanitize_tilde(str(row["song_folder"]))
-    return out
+    return {
+        **dict(row),
+        "featured_artists": list(_parse_json(row["featured_artists_json"], [])),
+        "collaborators": list(_parse_json(row["collaborators_json"], [])),
+        "pinned_files": list(_parse_json(row["pinned_files_json"], [])),
+        "release": dict(_parse_json(row["release_json"], {})),
+        "mastering": dict(_parse_json(row["mastering_meta_json"], {})),
+        "artwork": dict(_parse_json(row["artwork_json"], {})),
+        "history": list(_parse_json(row["history_json"], [])),
+        "health": dict(_parse_json(row["health_json"], {})),
+        "dirty_git": bool(row["dirty_git"]),
+        "project_dir_tilde": sanitize_tilde(str(row["project_dir"])),
+        "song_folder_tilde": sanitize_tilde(str(row["song_folder"])),
+    }
+
+
+def _add_lower_filter(clauses: list[str], params: list[Any], col: str, scalar: str | None, seq: Sequence[str] | None) -> None:
+    vals = [str(v).strip().lower() for v in (seq or ()) if v and str(v).strip()]
+    if scalar and scalar.strip() and scalar.strip().lower() not in vals:
+        vals.append(scalar.strip().lower())
+    if vals:
+        clauses.append(f"LOWER({col}) IN ({', '.join('?' for _ in vals)})")
+        params.extend(vals)
 
 
 class ProjectStorageMixin:
@@ -92,25 +105,20 @@ class ProjectStorageMixin:
         meta_path = str(expand_path(record.get("meta_path") or (Path(proj_dir) / "project.json")))
         project_id = str(record.get("project_id") or stable_id(proj_dir))
         now_iso = utc_now_iso()
-
         scale = record.get("scale") or None
         camelot = record.get("camelot") or camelot_for_scale(scale)
-        rel_obj = record.get("release")
-        if not isinstance(rel_obj, dict):
-            rel_obj = _parse_json(record.get("release_json"), {})
+        rel_obj = record.get("release") if isinstance(record.get("release"), dict) else _parse_json(record.get("release_json"), {})
         genre = record.get("genre") or (rel_obj.get("genre") if isinstance(rel_obj, dict) else None)
         als_file = record.get("als_file") or record.get("active_als") or None
         collab_raw = record.get("collaborators", record.get("additional_collaborators", record.get("collaborators_json")))
 
         with self.transaction():  # type: ignore[attr-defined]
             ex = self._conn.execute(
-                "SELECT health_status, health_json, dirty_git, created_at FROM projects WHERE project_id = ?;",
-                (project_id,),
+                "SELECT health_status, health_json, dirty_git, created_at FROM projects WHERE project_id = ?;", (project_id,)
             ).fetchone()
             health_status = record.get("health_status") or (ex["health_status"] if ex else "unknown")
             health_json = (
-                _dump_json(record["health"], {})
-                if "health" in record
+                _dump_json(record["health"], {}) if "health" in record
                 else record.get("health_json") or (ex["health_json"] if ex else None)
             )
             final_dirty = int(bool(record["dirty_git"])) if "dirty_git" in record else (int(ex["dirty_git"]) if ex else 0)
@@ -122,16 +130,13 @@ class ProjectStorageMixin:
                 f"ON CONFLICT(project_id) DO UPDATE SET {_PROJECT_UPDATE_SET};",
                 (
                     project_id, song_folder, proj_dir, git_dir, meta_path,
-                    str(record.get("title") or Path(song_folder).name),
-                    record.get("artist"), record.get("remixer"),
+                    str(record.get("title") or Path(song_folder).name), record.get("artist"), record.get("remixer"),
                     str(record.get("project_type") or "original"), str(record.get("status") or "spark"),
                     _to_float_or_none(record.get("bpm")), scale, camelot,
                     genre, record.get("bounce_date"), als_file, record.get("iteration"), record.get("engine"),
                     _dump_json(record.get("featured_artists", record.get("featured_artists_json")), []),
-                    _dump_json(collab_raw, []),
-                    _dump_json(record.get("pinned_files", record.get("pinned_files_json")), []),
-                    _dump_json(rel_obj, {}),
-                    _dump_json(record.get("mastering", record.get("mastering_meta_json")), {}),
+                    _dump_json(collab_raw, []), _dump_json(record.get("pinned_files", record.get("pinned_files_json")), []),
+                    _dump_json(rel_obj, {}), _dump_json(record.get("mastering", record.get("mastering_meta_json")), {}),
                     _dump_json(record.get("artwork", record.get("artwork_json")), {}),
                     _dump_json(record.get("history", record.get("history_json")), []),
                     record.get("meta_mtime_ns"), record.get("meta_sha256"),
@@ -140,36 +145,30 @@ class ProjectStorageMixin:
             )
             self._conn.execute("DELETE FROM als_versions WHERE project_id = ?;", (project_id,))
             for ver in versions:
-                fname = str(ver.get("filename") or "").strip()
-                if not fname:
+                if not (fname := str(ver.get("filename") or "").strip()):
                     continue
                 prev_list = ver.get("previous_iterations", ver.get("prev_iterations"))
                 self._conn.execute(
                     "INSERT INTO als_versions (project_id, filename, mix_type, iteration, bpm, scale, "
                     "is_active, is_pinned, prev_iterations_json, last_modified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
                     (
-                        project_id, fname, str(ver.get("mix_type") or "Main / Original Mix"),
-                        ver.get("iteration"), str(ver["bpm"]) if ver.get("bpm") is not None else None,
-                        ver.get("scale"), int(bool(ver.get("is_active", fname == als_file))),
+                        project_id, fname, str(ver.get("mix_type") or "Main / Original Mix"), ver.get("iteration"),
+                        str(ver["bpm"]) if ver.get("bpm") is not None else None, ver.get("scale"),
+                        int(bool(ver.get("is_active", fname == als_file))),
                         int(bool(ver.get("is_pinned", ver.get("pinned", False)))),
                         _dump_json(list(prev_list) if prev_list else [], []), ver.get("last_modified"),
                     ),
                 )
 
     def list_project_cards(
-        self,
-        status: str | None = None,
-        project_type: str | None = None,
-        search: str | None = None,
-        only_open_feedback: bool = False,
+        self, status: str | None = None, project_type: str | None = None,
+        search: str | None = None, only_open_feedback: bool = False,
+        statuses: Sequence[str] | None = None, project_types: Sequence[str] | None = None,
+        collaborators: Sequence[str] | None = None, collab_mode: str = "any",
     ) -> list[ProjectCardSummary]:
         clauses, params = ["1=1"], []
-        if status:
-            clauses.append("LOWER(p.status) = LOWER(?)")
-            params.append(status.strip())
-        if project_type:
-            clauses.append("LOWER(p.project_type) = LOWER(?)")
-            params.append(project_type.strip())
+        _add_lower_filter(clauses, params, "p.status", status, statuses)
+        _add_lower_filter(clauses, params, "p.project_type", project_type, project_types)
         if search and search.strip():
             like_q = f"%{search.strip().lower()}%"
             clauses.append("(" + " OR ".join(f"LOWER(COALESCE({c}, '')) LIKE ?" for c in _SEARCH_COLS) + ")")
@@ -207,11 +206,23 @@ class ProjectStorageMixin:
         )
         with self._lock:
             rows = self._conn.execute(query, tuple(params)).fetchall()
+            credit_rows = rows if len(clauses) == 1 else self._conn.execute(
+                "SELECT song_folder, artist, remixer, featured_artists_json, collaborators_json FROM projects;"
+            ).fetchall()
+
+        cfg = get_cfg() if callable(get_cfg := getattr(self, "get_settings", None)) else None
+        prim, aliases = (cfg.primary_artist.strip() if cfg else ""), (tuple(cfg.primary_artist_aliases) if cfg else ())
+        if cfg is not None and not prim and credit_rows and (inferred := infer_primary_artist_from_rows(credit_rows)):
+            prim = cfg.primary_artist = inferred
+            if callable(save_cfg := getattr(self, "save_settings", None)):
+                save_cfg(cfg)
+        sib_map = build_sibling_credit_map(credit_rows)
 
         cards: list[ProjectCardSummary] = []
         for r in rows:
             rel, art = _parse_json(r["release_json"], {}), _parse_json(r["artwork_json"], {})
             rel_d = rel if isinstance(rel, dict) else {}
+            norm = normalize_project_credits(r, prim, aliases, sib_map.get(str(r["song_folder"] or "")))
             last_sum, last_at = summarize_row_last_change(
                 r["history_json"], (str(r["ln_at"]), str(r["ln_body"] or "")) if r["ln_at"] else None,
                 (str(r["lm_at"]), float(r["lm_sec"] or 0.0), str(r["lm_body"] or ""), int(r["lm_res"] or 0)) if r["lm_at"] else None,
@@ -219,12 +230,10 @@ class ProjectStorageMixin:
                 (str(r["lc_at"]), str(r["lc_subj"] or "")) if r["lc_at"] else None, str(r["updated_at"] or ""),
             )
             cards.append(ProjectCardSummary(
-                project_id=str(r["project_id"]), title=str(r["title"] or "Untitled"), artist=r["artist"],
-                featured_artists=tuple(str(x) for x in _parse_json(r["featured_artists_json"], []) if x),
-                collaborators=tuple(str(x) for x in _parse_json(r["collaborators_json"], []) if x),
-                remixer=r["remixer"], project_type=str(r["project_type"] or "original"),
-                status=str(r["status"] or "spark"), bpm=_to_float_or_none(r["bpm"]),
-                scale=r["scale"], camelot=r["camelot"], genre=r["genre"] or rel_d.get("genre"),
+                project_id=str(r["project_id"]), title=norm.title, artist=norm.artist,
+                featured_artists=norm.featured_artists, collaborators=norm.collaborators, remixer=norm.remixer,
+                project_type=str(r["project_type"] or "original"), status=str(r["status"] or "spark"),
+                bpm=norm.bpm, scale=norm.scale, camelot=norm.camelot, genre=r["genre"] or rel_d.get("genre"),
                 album=rel_d.get("album"), label=rel_d.get("label"), release_date=rel_d.get("release_date"),
                 bounce_date=r["bounce_date"], active_als=r["als_file"], iteration=r["iteration"], engine=r["engine"],
                 mix_count=int(r["mix_count"] or 0), bounce_count=int(r["bounce_count"] or 0),
@@ -236,8 +245,14 @@ class ProjectStorageMixin:
                 dirty_git=bool(r["dirty_git"]), project_dir_tilde=sanitize_tilde(str(r["project_dir"])),
                 song_folder_tilde=sanitize_tilde(str(r["song_folder"])), updated_at=str(r["updated_at"] or ""),
                 last_change_summary=last_sum, last_change_at=last_at,
+                user_role=norm.user_role, collaborator_pool=norm.collaborator_pool,
             ))
-        return cards
+        return filter_cards_by_collaborators(cards, collaborators, collab_mode) if collaborators else cards
+
+    def list_raw_project_rows(self) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute("SELECT * FROM projects ORDER BY project_id ASC;").fetchall()
+        return [_decode_project_row(r) for r in rows]
 
     def get_project_row(self, project_id: str) -> dict[str, Any] | None:
         with self._lock:
@@ -287,8 +302,7 @@ class ProjectStorageMixin:
             self._conn.execute("DELETE FROM git_commits_cache WHERE project_id = ?;", (project_id,))
             for idx, raw in enumerate(commits):
                 item = asdict(raw) if is_dataclass(raw) and not isinstance(raw, type) else dict(raw)
-                chash = str(item.get("commit_hash") or "").strip()
-                if not chash:
+                if not (chash := str(item.get("commit_hash") or "").strip()):
                     continue
                 bullets = item.get("bullets")
                 diff_payload = list(bullets) if bullets is not None else (item.get("semantic_diff") or [])
@@ -296,10 +310,9 @@ class ProjectStorageMixin:
                     "INSERT INTO git_commits_cache (project_id, commit_hash, committed_at, author, subject, "
                     "body, commit_kind, semantic_diff_json, seq_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);",
                     (
-                        project_id, chash, str(item.get("committed_at") or ""),
-                        str(item.get("author") or ""), str(item.get("subject") or ""),
-                        str(item.get("body") or ""), str(item.get("commit_kind") or "other"),
-                        _dump_json(diff_payload, []), idx,
+                        project_id, chash, str(item.get("committed_at") or ""), str(item.get("author") or ""),
+                        str(item.get("subject") or ""), str(item.get("body") or ""),
+                        str(item.get("commit_kind") or "other"), _dump_json(diff_payload, []), idx,
                     ),
                 )
 

@@ -60,6 +60,8 @@ class ProjectCardSummary:
     updated_at: str
     last_change_summary: str = ""
     last_change_at: str = ""
+    user_role: str = "artist"
+    collaborator_pool: tuple[str, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,7 @@
 {
-  "version": "0.2.0",
+  "version": "0.3.0",
+  "primary_artist": "",
+  "primary_artist_aliases": [],
   "base_font_px": 16,
   "theme_preset": "high_contrast_dark",
   "ableton_skill_dir": "~/.gemini/config/skills/ableton-manager",

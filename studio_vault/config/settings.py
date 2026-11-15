@@ -79,6 +79,8 @@ class AppSettings:
 
     ableton_skill_dir: str = "~/.gemini/config/skills/ableton-manager"
     ableton_app_path: str = "/Applications/Ableton Live 12 Suite.app"
+    primary_artist: str = ""
+    primary_artist_aliases: list[str] = field(default_factory=list)
     watched_library_dirs: list[str] = field(default_factory=list)
     external_bounce_dirs: list[str] = field(default_factory=list)
     external_excluded_subdirs: list[str] = field(default_factory=lambda: ["OLD", "Archive"])
@@ -130,9 +132,19 @@ class AppSettings:
         if preset not in _VALID_THEME_PRESETS:
             preset = "high_contrast_dark"
 
+        raw_aliases = merged.get("primary_artist_aliases")
+        if isinstance(raw_aliases, str):
+            alias_list = [x.strip() for x in raw_aliases.split(",") if x.strip()]
+        elif isinstance(raw_aliases, (list, tuple)):
+            alias_list = [str(x).strip() for x in raw_aliases if str(x).strip()]
+        else:
+            alias_list = []
+
         return cls(
             ableton_skill_dir=sanitize_tilde(str(merged["ableton_skill_dir"])),
             ableton_app_path=str(merged["ableton_app_path"]),
+            primary_artist=str(merged.get("primary_artist") or "").strip(),
+            primary_artist_aliases=alias_list,
             watched_library_dirs=[sanitize_tilde(str(p)) for p in merged["watched_library_dirs"] if p],
             external_bounce_dirs=[sanitize_tilde(str(p)) for p in merged["external_bounce_dirs"] if p],
             external_excluded_subdirs=[str(x) for x in merged["external_excluded_subdirs"]],
@@ -215,6 +227,8 @@ def build_seeded_settings() -> AppSettings:
     return AppSettings(
         ableton_skill_dir=sanitize_tilde(skill_dir),
         ableton_app_path=str(defs.get("ableton_app_path", "/Applications/Ableton Live 12 Suite.app")),
+        primary_artist=str(defs.get("primary_artist", "")).strip(),
+        primary_artist_aliases=[str(x).strip() for x in defs.get("primary_artist_aliases", []) if str(x).strip()],
         watched_library_dirs=watched,
         external_bounce_dirs=ext_bounces,
         external_excluded_subdirs=[str(x) for x in excl_subdirs],

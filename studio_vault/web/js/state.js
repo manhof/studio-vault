@@ -3,7 +3,7 @@
  */
 
 export const S = {
-  version: "0.2.0",
+  version: "0.3.0",
   appName: "Studio Vault",
   screen: "hub", // "hub" | "workspace"
   viewMode: "board", // "board" | "table" | "feedback"
@@ -26,11 +26,12 @@ export const S = {
 
   filters: {
     search: "",
-    status: "",
-    projectType: "",
-    collaborator: "",
+    statuses: [],
+    projectTypes: [],
+    collaborators: [],
+    collabMode: "any", // "any" | "all"
     onlyOpenFeedback: false,
-    sortBy: "updated_desc", // "updated_desc" | "title_asc" | "bpm_asc" | "feedback_desc"
+    sortBy: "updated_desc", // "updated_desc" | "last_change_desc" | "title_asc" | "bpm_asc" | "feedback_desc"
   },
 
   // Active Track Workspace Drawer

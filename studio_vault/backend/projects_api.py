@@ -1,4 +1,4 @@
-"""Projects, metadata, artwork, drag-and-drop, and demo export RPC mixin."""
+"""Projects, metadata, artwork, drag-and-drop, .als launch, and demo export RPC mixin."""
 
 from __future__ import annotations
 
@@ -12,14 +12,15 @@ from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.config.settings import camelot_for_scale, load_static_defaults
 from studio_vault.core.activity_summary import build_latest_change
 from studio_vault.core.bounce_indexer import AUDIO_EXTENSIONS
+from studio_vault.core.credit_normalizer import repair_library_credits, resolve_project_als_path
+from studio_vault.platform import open_in_ableton_live
 from studio_vault.storage.json_sync import ProjectJsonSync
 from studio_vault.types import DemoCandidateDTO, ProjectCardSummary
 
 if TYPE_CHECKING:
     from studio_vault.config.settings import AppSettings
     from studio_vault.core import (
-        BounceIndexer, DemoExporter, DoctorService, GitTimelineService,
-        LibraryScanner, LookupService, SkillBridge,
+        BounceIndexer, DemoExporter, DoctorService, GitTimelineService, LibraryScanner, LookupService, SkillBridge,
     )
     from studio_vault.storage import GitSyncQueue, StudioStorage
 
@@ -68,13 +69,12 @@ class ProjectsApiMixin:
     watcher_hub: Any | None
 
     def api_bootstrap_state(self) -> dict[str, Any]:
+        projects = self.storage.list_project_cards()
+        self._settings = self.storage.get_settings()
         return {
-            "version": __version__,
-            "app_name": APP_NAME,
-            "settings": self._settings.to_dict(),
-            "static_defaults": load_static_defaults(),
-            "projects": self.storage.list_project_cards(),
-            "watcher": self.api_watcher_status(),  # type: ignore[attr-defined]
+            "version": __version__, "app_name": APP_NAME,
+            "settings": self._settings.to_dict(), "static_defaults": load_static_defaults(),
+            "projects": projects, "watcher": self.api_watcher_status(),  # type: ignore[attr-defined]
             "discovery_items": self.api_discovery_list("pending"),  # type: ignore[attr-defined]
             "scanning": self._scanning,
         }
@@ -86,15 +86,21 @@ class ProjectsApiMixin:
             summary = self.scanner.scan_roots(target_roots, force=bool(force))
         finally:
             self._scanning = False
+        projects = self.storage.list_project_cards()
+        self._settings = self.storage.get_settings()
         self.push_notice("info", "Library Scan Complete", f"Indexed {summary['scanned']} project(s).")  # type: ignore[attr-defined]
-        return {"scan": summary, "projects": self.storage.list_project_cards()}
+        return {"scan": summary, "projects": projects}
 
     def api_list_projects(
         self, status: str | None = None, project_type: str | None = None,
         search: str | None = None, only_open_feedback: bool = False,
+        statuses: list[str] | None = None, project_types: list[str] | None = None,
+        collaborators: list[str] | None = None, collab_mode: str = "any",
     ) -> list[ProjectCardSummary]:
         return self.storage.list_project_cards(
-            status=status, project_type=project_type, search=search, only_open_feedback=bool(only_open_feedback)
+            status=status, project_type=project_type, search=search,
+            only_open_feedback=bool(only_open_feedback), statuses=statuses,
+            project_types=project_types, collaborators=collaborators, collab_mode=collab_mode,
         )
 
     def _card_for_project(self, project_id: str) -> ProjectCardSummary:
@@ -106,56 +112,75 @@ class ProjectsApiMixin:
     def api_get_project_detail(self, project_id: str) -> dict[str, Any]:
         if self._active_project_id and self._active_project_id != project_id:
             self.git_queue.flush_project(self._active_project_id)
-        row = self.storage.get_project_row(project_id)
-        if row is None:
+        if (row := self.storage.get_project_row(project_id)) is None:
             raise KeyError(f"Project not found: {project_id}")
         self._active_project_id = project_id
 
-        versions = self.storage.list_als_versions(project_id)
-        als_name = str(row.get("als_file") or "").strip() or (versions[0].filename if versions else "")
-        proj_dir = Path(str(row["project_dir"]))
-        active_als_tilde = sanitize_tilde(proj_dir / os.path.basename(als_name)) if als_name else ""
+        card, versions = self._card_for_project(project_id), self.storage.list_als_versions(project_id)
+        try:
+            resolved_als = resolve_project_als_path(self.storage, project_id)
+            als_name, active_als_tilde = resolved_als.name, sanitize_tilde(resolved_als)
+        except (FileNotFoundError, KeyError, OSError):
+            als_name = str(row.get("als_file") or "").strip() or (versions[0].filename if versions else "")
+            active_als_tilde = sanitize_tilde(Path(str(row["project_dir"])) / os.path.basename(als_name)) if als_name else ""
         rel_clean = _sanitize_nested(dict(row["release"]))
 
         project_meta: dict[str, Any] = {
-            "project_id": str(row["project_id"]), "title": str(row.get("title") or "Untitled"),
-            "artist": row.get("artist"), "featured_artists": list(row["featured_artists"]),
-            "collaborators": list(row["collaborators"]), "additional_collaborators": list(row["collaborators"]),
-            "remixer": row.get("remixer"), "project_type": str(row.get("project_type") or "original"),
-            "status": str(row.get("status") or "spark"), "bpm": row.get("bpm"),
-            "scale": row.get("scale"), "camelot": row.get("camelot"),
+            "project_id": str(row["project_id"]), "title": card.title,
+            "artist": card.artist, "featured_artists": list(card.featured_artists),
+            "collaborators": list(card.collaborators), "additional_collaborators": list(card.collaborators),
+            "remixer": card.remixer, "user_role": card.user_role, "collaborator_pool": list(card.collaborator_pool),
+            "project_type": str(row.get("project_type") or "original"), "status": str(row.get("status") or "spark"),
+            "bpm": card.bpm, "scale": card.scale, "camelot": card.camelot,
             "genre": row.get("genre") or rel_clean.get("genre"), "bounce_date": row.get("bounce_date"),
-            "als_file": row.get("als_file"), "iteration": row.get("iteration"), "engine": row.get("engine"),
+            "als_file": row.get("als_file") or (als_name or None), "iteration": row.get("iteration"), "engine": row.get("engine"),
             "pinned_files": list(row["pinned_files"]), "release": rel_clean,
-            "mastering": _sanitize_nested(dict(row["mastering"])),
-            "artwork": _sanitize_nested(dict(row["artwork"])),
+            "mastering": _sanitize_nested(dict(row["mastering"])), "artwork": _sanitize_nested(dict(row["artwork"])),
             "history": _sanitize_nested(list(row["history"])),
-            "health_status": str(row.get("health_status") or "unknown"),
-            "dirty_git": bool(row["dirty_git"]),
-            "project_dir_tilde": sanitize_tilde(row["project_dir"]),
-            "song_folder_tilde": sanitize_tilde(row["song_folder"]),
+            "health_status": str(row.get("health_status") or "unknown"), "dirty_git": bool(row["dirty_git"]),
+            "project_dir_tilde": sanitize_tilde(row["project_dir"]), "song_folder_tilde": sanitize_tilde(row["song_folder"]),
             "git_dir_tilde": sanitize_tilde(row["git_dir"]) if row.get("git_dir") else None,
-            "active_als_path_tilde": active_als_tilde,
-            "created_at": row.get("created_at"), "updated_at": row.get("updated_at"),
+            "active_als_path_tilde": active_als_tilde, "created_at": row.get("created_at"), "updated_at": row.get("updated_at"),
         }
-        bounces = self.storage.list_bounces(project_id)
-        notes = self.storage.list_notes(project_id)
-        markers = self.storage.list_markers(project_id)
-        commits = self.git_timeline.list_commits(project_id, limit=30)
-        latest_change = build_latest_change(row, commits, notes, markers, bounces)
+        bounces, notes = self.storage.list_bounces(project_id), self.storage.list_notes(project_id)
+        markers, commits = self.storage.list_markers(project_id), self.git_timeline.list_commits(project_id, limit=30)
         return {
-            **project_meta, "project": project_meta,
-            "card": self._card_for_project(project_id), "versions": versions,
+            **project_meta, "project": project_meta, "card": card, "versions": versions,
             "bounces": bounces, "notes": notes, "markers": markers, "commits": commits,
-            "latest_change": latest_change,
+            "latest_change": build_latest_change(row, commits, notes, markers, bounces),
             "health": self.doctor_service.get_cached_health(project_id),
         }
 
-    def api_update_project_status(
-        self, project_id: str, status: str, note: str | None = None
-    ) -> ProjectCardSummary:
-        row = self.storage.get_project_row(project_id)
-        if row is None:
+    def api_open_project_als(self, project_id: str, filename: str | None = None) -> dict[str, Any]:
+        target = resolve_project_als_path(self.storage, project_id, filename)
+        if hasattr(self, "_native_callbacks") and "open_in_ableton" in self._native_callbacks:  # type: ignore[attr-defined]
+            cb = self._native_callbacks["open_in_ableton"]  # type: ignore[attr-defined]
+            try:
+                launched = bool(cb(str(target), self._settings.ableton_app_path))
+            except TypeError:
+                launched = bool(cb(str(target)))
+        else:
+            launched = open_in_ableton_live(target, self._settings.ableton_app_path)
+        if not launched:
+            raise RuntimeError(f"macOS could not launch Ableton Live for {target.name}")
+        return {"ok": True, "project_id": project_id, "als_file": target.name, "als_path_tilde": sanitize_tilde(target)}
+
+    def api_repair_library_credits(self, dry_run: bool = False) -> dict[str, Any]:
+        res = repair_library_credits(
+            self.storage, self.git_queue, self._settings.primary_artist,
+            self._settings.primary_artist_aliases, dry_run=bool(dry_run),
+        )
+        if not self._settings.primary_artist and res.get("primary_artist"):
+            self._settings.primary_artist = str(res["primary_artist"])
+            self._settings = self.storage.save_settings(self._settings)
+        if not dry_run and res["updated_count"]:
+            self.push_notice(  # type: ignore[attr-defined]
+                "ok", "Credits Synced", f"Normalized credits in {res['updated_count']} project.json file(s)."
+            )
+        return res
+
+    def api_update_project_status(self, project_id: str, status: str, note: str | None = None) -> ProjectCardSummary:
+        if (row := self.storage.get_project_row(project_id)) is None:
             raise KeyError(f"Project not found: {project_id}")
         norm_status = self.skill_bridge.normalize_status(status)
         ProjectJsonSync.write_project_json(
@@ -190,8 +215,7 @@ class ProjectsApiMixin:
             if "featured_artists" in patch:
                 data["featured_artists"] = _coerce_str_list(patch["featured_artists"])
             if "additional_collaborators" in patch or "collaborators" in patch:
-                raw_c = patch.get("additional_collaborators", patch.get("collaborators"))
-                data["additional_collaborators"] = _coerce_str_list(raw_c)
+                data["additional_collaborators"] = _coerce_str_list(patch.get("additional_collaborators", patch.get("collaborators")))
                 data.pop("collaborators", None)
 
             rel = dict(data["release"]) if isinstance(data.get("release"), dict) else {}
@@ -224,11 +248,8 @@ class ProjectsApiMixin:
 
     def api_set_project_artwork(self, project_id: str, source: str) -> dict[str, Any]:
         self.lookup_service.set_project_artwork(project_id, source)
-        row = self.storage.get_project_row(project_id)
-        if row is not None:
-            ProjectJsonSync.ingest_project_json(
-                self.storage, row["song_folder"], row["project_dir"], row.get("git_dir"), force=True
-            )
+        if (row := self.storage.get_project_row(project_id)) is not None:
+            ProjectJsonSync.ingest_project_json(self.storage, row["song_folder"], row["project_dir"], row.get("git_dir"), force=True)
         self.git_queue.schedule(project_id, "artwork update")
         return self.api_get_project_detail(project_id)
 
@@ -248,14 +269,10 @@ class ProjectsApiMixin:
             self.watcher_hub.add_extra_project_dir(str(proj_dir))
         return pid
 
-    def api_handle_dropped_paths(
-        self, paths: list[str], active_project_id: str | None = None
-    ) -> dict[str, Any]:
+    def api_handle_dropped_paths(self, paths: list[str], active_project_id: str | None = None) -> dict[str, Any]:
         target_pid = active_project_id or self._active_project_id
         imported_bounces: list[Any] = []
-        updated_artwork: list[str] = []
-        tracked_projects: list[str] = []
-        skipped: list[dict[str, str]] = []
+        updated_artwork, tracked_projects, skipped = [], [], []
 
         for raw in paths or []:
             if not raw or not str(raw).strip():
@@ -280,8 +297,7 @@ class ProjectsApiMixin:
                     self.git_queue.schedule(target_pid, "artwork update")
                     updated_artwork.append(tilde_p)
                 elif (p.is_file() and ext == ".als") or p.is_dir():
-                    pid = self._track_dropped_project_path(p)
-                    if pid:
+                    if pid := self._track_dropped_project_path(p):
                         tracked_projects.append(pid)
                     elif p.is_dir():
                         self.scanner.scan_roots([str(p)], force=True)
@@ -293,16 +309,13 @@ class ProjectsApiMixin:
 
         return {
             "imported_bounces": imported_bounces, "updated_artwork": updated_artwork,
-            "tracked_projects": tracked_projects, "skipped": skipped,
-            "projects": self.storage.list_project_cards(),
+            "tracked_projects": tracked_projects, "skipped": skipped, "projects": self.storage.list_project_cards(),
         }
 
     def api_export_demos_preview(self, excluded_statuses: list[str] | None = None) -> list[DemoCandidateDTO]:
         return self.demo_exporter.preview_candidates(excluded_statuses=excluded_statuses)
 
-    def api_export_demos_run(
-        self, project_ids: list[str] | None = None, dest_dir: str | None = None
-    ) -> dict[str, Any]:
+    def api_export_demos_run(self, project_ids: list[str] | None = None, dest_dir: str | None = None) -> dict[str, Any]:
         result = self.demo_exporter.export_demos(dest_dir=dest_dir, project_ids=project_ids)
         self.push_notice(  # type: ignore[attr-defined]
             "ok", "Demos Exported", f"Exported {result['exported_count']} demo(s) to {result['dest_dir_tilde']}."

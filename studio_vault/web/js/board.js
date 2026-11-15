@@ -4,7 +4,7 @@
 
 import { api, coverUrl, el } from "./api.js";
 import { Bus } from "./bus.js";
-import { applyFilters } from "./filters.js";
+import { applyFilters, formatTypeLabel } from "./filters.js";
 import { playProjectBounce, togglePlayPause } from "./player.js";
 import { S, statusMeta } from "./state.js";
 import { toast } from "./toasts.js";
@@ -31,12 +31,16 @@ function monogramFor(title) {
 }
 
 function artistSubtitle(p) {
+  const typeNoun = p.project_type === "bootleg" ? "Bootleg" : p.project_type === "edit" ? "Edit" : "Remix";
+  const artistStr = String(p.artist || "").trim(), artistLow = artistStr.toLowerCase();
+  const remStr = String(p.remixer || "").trim(), remLow = remStr.toLowerCase();
+  const extraCollabs = (p.collaborators || []).filter((c) => c && !artistLow.includes(String(c).toLowerCase()) && !remLow.includes(String(c).toLowerCase()));
   const parts = [];
-  if (p.artist) parts.push(p.artist);
+  if (artistStr) parts.push(artistStr);
+  if (extraCollabs.length) parts.push(`w/ ${extraCollabs.join(", ")}`);
   if (p.featured_artists?.length) parts.push(`ft. ${p.featured_artists.join(", ")}`);
-  if (p.collaborators?.length) parts.push(`w/ ${p.collaborators.join(", ")}`);
-  if (p.remixer) parts.push(`(${p.remixer} Remix)`);
-  return parts.join(" · ") || p.project_type || "Studio Session";
+  if (remStr) parts.push(artistStr ? `(${remStr} ${typeNoun})` : `${remStr} (${typeNoun})`);
+  return parts.join(" · ") || "Uncredited";
 }
 
 function renderArtworkThumb(p) {
@@ -56,6 +60,16 @@ function handleCardPlay(ev, p) {
   ev.stopPropagation();
   if (S.player.projectId === p.project_id && S.player.bounceId) togglePlayPause();
   else playProjectBounce(p.project_id, p.primary_bounce_id || null, true);
+}
+
+async function handleOpenAls(ev, p) {
+  ev.stopPropagation();
+  try {
+    const res = await api("open_project_als", { project_id: p.project_id });
+    toast(`Opening ${res.als_file || p.active_als || "session"} in Ableton Live...`, { kind: "ok" });
+  } catch (err) {
+    toast(`Ableton launch failed: ${err.message}`, { kind: "error" });
+  }
 }
 
 export async function changeProjectStatus(projectId, newStatus, { recordUndo = true } = {}) {
@@ -104,25 +118,25 @@ export async function undoLastStatusMove() {
 function buildProjectCard(p) {
   const isPlaying = S.player.projectId === p.project_id && S.player.playing;
   const hasBounce = Boolean(p.primary_bounce_id || p.bounce_count > 0);
+  const alsBtn = el("button", {
+    type: "button", className: "ghost-btn card-als-btn mono",
+    title: p.active_als ? `Open ${p.active_als} in Ableton Live` : "Open .als in Ableton Live",
+    onClick: (ev) => handleOpenAls(ev, p),
+  }, ".als");
   const playBtn = el("button", {
-    type: "button",
-    className: `${isPlaying ? "primary-btn" : "ghost-btn"} card-play-btn mono`,
-    disabled: !hasBounce,
-    title: hasBounce ? "Play bounce" : "No bounce indexed",
-    dataset: { playProject: p.project_id },
-    onClick: (ev) => handleCardPlay(ev, p),
+    type: "button", className: `${isPlaying ? "primary-btn" : "ghost-btn"} card-play-btn mono`,
+    disabled: !hasBounce, title: hasBounce ? "Play bounce" : "No bounce indexed",
+    dataset: { playProject: p.project_id }, onClick: (ev) => handleCardPlay(ev, p),
   }, isPlaying ? "⏸" : "▶");
 
   const chips = [];
+  if (p.project_type && p.project_type !== "original") chips.push(el("span", { className: "chip chip-type" }, formatTypeLabel(p.project_type)));
   if (p.bpm) chips.push(el("span", { className: "chip mono" }, `${Number(p.bpm)} BPM`));
-  if (p.camelot || p.scale) {
-    chips.push(el("span", { className: "chip chip-camelot" }, p.camelot && p.scale ? `${p.camelot} · ${p.scale}` : p.camelot || p.scale));
-  }
+  if (p.camelot || p.scale) chips.push(el("span", { className: "chip chip-camelot" }, p.camelot && p.scale ? `${p.camelot} · ${p.scale}` : p.camelot || p.scale));
   if (p.iteration) chips.push(el("span", { className: "chip mono" }, p.iteration));
   if (p.open_feedback_count > 0) {
     chips.push(el("span", {
-      className: "chip chip-warn mono",
-      title: "Open feedback markers",
+      className: "chip chip-warn mono", title: "Open feedback markers",
       onClick: (ev) => { ev.stopPropagation(); Bus.emit("project:open", { projectId: p.project_id, tab: "feedback" }); },
     }, `💬 ${p.open_feedback_count}`));
   }
@@ -133,9 +147,7 @@ function buildProjectCard(p) {
 
   const changeAgo = fmtShortAgo(p.last_change_at);
   const card = el("article", {
-    className: `proj-card${isPlaying ? " is-playing" : ""}`,
-    draggable: "true",
-    dataset: { projectId: p.project_id },
+    className: `proj-card${isPlaying ? " is-playing" : ""}`, draggable: "true", dataset: { projectId: p.project_id },
     onClick: () => Bus.emit("project:open", { projectId: p.project_id, tab: "feedback" }),
   }, [
     el("div", { className: "card-top" }, [
@@ -144,13 +156,12 @@ function buildProjectCard(p) {
         el("div", { className: "card-title" }, p.title || "Untitled"),
         el("div", { className: "card-sub" }, artistSubtitle(p)),
       ]),
-      playBtn,
+      el("div", { className: "card-actions" }, [alsBtn, playBtn]),
     ]),
     el("div", { className: "card-chips" }, chips),
     p.last_change_summary
       ? el("div", { className: "card-last-change", title: p.last_change_summary }, [
-        el("strong", {}, "Latest: "),
-        p.last_change_summary,
+        el("strong", {}, "Latest: "), p.last_change_summary,
         changeAgo ? el("span", { className: "change-time" }, ` · ${changeAgo}`) : null,
       ])
       : null,
@@ -171,9 +182,13 @@ function buildProjectCard(p) {
 }
 
 function renderKanbanBoard(host) {
-  const cols = S.staticDefaults?.status_lifecycle?.length
+  const allCols = S.staticDefaults?.status_lifecycle?.length
     ? S.staticDefaults.status_lifecycle
     : [{ key: "wip", label: "WIP", color: "#F7C948" }];
+  const visCols = Array.isArray(S.filters?.statuses) && S.filters.statuses.length
+    ? allCols.filter((c) => S.filters.statuses.includes(c.key))
+    : allCols;
+  const cols = visCols.length ? visCols : allCols;
   const grouped = new Map(cols.map((c) => [c.key, []]));
   for (const p of S.filteredProjects) {
     grouped.get(grouped.has(p.status) ? p.status : cols[0].key).push(p);
@@ -223,12 +238,21 @@ function renderTableView(host) {
   const rows = S.filteredProjects.map((p) => {
     const isPlaying = S.player.projectId === p.project_id && S.player.playing;
     const statusSel = el("select", {
-      className: "set-select small-select",
-      onClick: (ev) => ev.stopPropagation(),
+      className: "set-select small-select", onClick: (ev) => ev.stopPropagation(),
       onChange: (ev) => changeProjectStatus(p.project_id, ev.target.value),
     }, lifecycle.map((st) => el("option", { value: st.key, selected: p.status === st.key }, st.label)));
     const keyTxt = p.camelot && p.scale ? `${p.camelot} · ${p.scale}` : p.camelot || p.scale || "—";
     const changeAgo = fmtShortAgo(p.last_change_at);
+    const alsBtn = el("button", {
+      type: "button", className: "ghost-btn small-btn mono",
+      title: p.active_als ? `Open ${p.active_als} in Ableton Live` : "Open .als in Ableton Live",
+      onClick: (ev) => handleOpenAls(ev, p),
+    }, "Open .als");
+    const playBtn = el("button", {
+      type: "button", className: `${isPlaying ? "primary-btn" : "ghost-btn"} small-btn mono`,
+      disabled: !(p.primary_bounce_id || p.bounce_count > 0),
+      dataset: { playProject: p.project_id }, onClick: (ev) => handleCardPlay(ev, p),
+    }, isPlaying ? "⏸" : "▶");
 
     return el("tr", {
       dataset: { projectId: p.project_id },
@@ -236,6 +260,7 @@ function renderTableView(host) {
     }, [
       el("td", {}, el("strong", {}, p.title || "Untitled")),
       el("td", {}, artistSubtitle(p)),
+      el("td", {}, el("span", { className: `chip${p.project_type && p.project_type !== "original" ? " chip-type" : ""}` }, formatTypeLabel(p.project_type || "original"))),
       el("td", {}, statusSel),
       el("td", { className: "mono" }, p.bpm ? `${Number(p.bpm)}` : "—"),
       el("td", {}, keyTxt !== "—" ? el("span", { className: "chip chip-camelot" }, keyTxt) : "—"),
@@ -246,13 +271,7 @@ function renderTableView(host) {
       el("td", { className: "table-last-change", title: p.last_change_summary || "" }, p.last_change_summary
         ? [p.last_change_summary, changeAgo ? el("span", { className: "change-time" }, ` · ${changeAgo}`) : null]
         : "—"),
-      el("td", {}, [el("button", {
-        type: "button",
-        className: `${isPlaying ? "primary-btn" : "ghost-btn"} small-btn mono`,
-        disabled: !(p.primary_bounce_id || p.bounce_count > 0),
-        dataset: { playProject: p.project_id },
-        onClick: (ev) => handleCardPlay(ev, p),
-      }, isPlaying ? "⏸" : "▶")]),
+      el("td", {}, el("div", { className: "table-actions" }, [alsBtn, playBtn])),
     ]);
   });
 
@@ -260,6 +279,7 @@ function renderTableView(host) {
     el("thead", {}, el("tr", {}, [
       el("th", { className: "sortable", onClick: () => toggleTableSort("title_asc", "title_desc") }, "Title"),
       el("th", {}, "Artist / Collabs"),
+      el("th", {}, "Type"),
       el("th", {}, "Status"),
       el("th", { className: "sortable", onClick: () => toggleTableSort("bpm_asc", "bpm_desc") }, "BPM"),
       el("th", {}, "Key / Camelot"),
@@ -291,6 +311,7 @@ function renderFeedbackQueue(host) {
       ]),
       el("div", { className: "card-chips" }, [
         el("span", { className: "chip chip-warn mono" }, `💬 ${p.open_feedback_count} open`),
+        el("button", { type: "button", className: "ghost-btn small-btn mono", onClick: (ev) => handleOpenAls(ev, p) }, "Open .als"),
         el("button", { type: "button", className: "ghost-btn small-btn", disabled: !(p.primary_bounce_id || p.bounce_count > 0), onClick: (ev) => handleCardPlay(ev, p) }, "▶ Audition"),
         el("button", { type: "button", className: "primary-btn small-btn", onClick: () => Bus.emit("project:open", { projectId: p.project_id, tab: "feedback" }) }, "Review Notes"),
       ]),

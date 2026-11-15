@@ -7,6 +7,7 @@ import { undoLastStatusMove } from "./board.js";
 import { Bus } from "./bus.js";
 import { openQuickMarkerPopover } from "./feedback_panel.js";
 import { focusSearchInput } from "./filters.js";
+import { closeOpenMultiSelect, isMultiSelectOpen } from "./multiselect.js";
 import { seekRelative, togglePlayPause } from "./player.js";
 import { S } from "./state.js";
 import { adjustFontScale, resetFontScale } from "./theme.js";
@@ -92,6 +93,12 @@ function handleKeydown(ev) {
   if (popover && !popover.hidden && ev.key === "Escape") {
     ev.preventDefault();
     popover.hidden = true;
+    return;
+  }
+
+  if (ev.key === "Escape" && isMultiSelectOpen()) {
+    ev.preventDefault();
+    closeOpenMultiSelect();
     return;
   }
 
