@@ -11,6 +11,20 @@ import { toast } from "./toasts.js";
 
 let draggedProjectId = null;
 
+function fmtShortAgo(isoStr) {
+  if (!isoStr) return "";
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return "";
+  const sec = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if (sec < 60) return "just now";
+  const m = Math.floor(sec / 60);
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h`;
+  const days = Math.floor(h / 24);
+  return days < 14 ? `${days}d` : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
 function monogramFor(title) {
   const words = String(title || "SV").trim().split(/\s+/).filter(Boolean);
   return (words.length >= 2 ? `${words[0][0]}${words[1][0]}` : String(words[0] || "SV").slice(0, 2)).toUpperCase();
@@ -117,6 +131,7 @@ function buildProjectCard(p) {
     p.dirty_git ? el("span", { className: "dirty-dot", title: "Pending Git changes" }) : null,
   ]));
 
+  const changeAgo = fmtShortAgo(p.last_change_at);
   const card = el("article", {
     className: `proj-card${isPlaying ? " is-playing" : ""}`,
     draggable: "true",
@@ -132,6 +147,13 @@ function buildProjectCard(p) {
       playBtn,
     ]),
     el("div", { className: "card-chips" }, chips),
+    p.last_change_summary
+      ? el("div", { className: "card-last-change", title: p.last_change_summary }, [
+        el("strong", {}, "Latest: "),
+        p.last_change_summary,
+        changeAgo ? el("span", { className: "change-time" }, ` · ${changeAgo}`) : null,
+      ])
+      : null,
   ]);
 
   card.addEventListener("dragstart", (ev) => {
@@ -160,10 +182,11 @@ function renderKanbanBoard(host) {
   const scroller = el("div", { className: "kanban-scroll" });
   for (const col of cols) {
     const items = grouped.get(col.key) || [];
+    const dotColor = statusMeta(col.key).color || col.color || "#8A8F98";
     const colEl = el("section", { className: "kanban-col", dataset: { status: col.key } }, [
       el("div", { className: "kanban-col-head" }, [
         el("div", { className: "col-title-wrap" }, [
-          el("span", { className: "col-dot", style: { background: col.color || "#8A8F98" } }),
+          el("span", { className: "col-dot", style: { background: dotColor } }),
           el("span", {}, col.label),
         ]),
         el("span", { className: "chip mono" }, String(items.length)),
@@ -205,6 +228,7 @@ function renderTableView(host) {
       onChange: (ev) => changeProjectStatus(p.project_id, ev.target.value),
     }, lifecycle.map((st) => el("option", { value: st.key, selected: p.status === st.key }, st.label)));
     const keyTxt = p.camelot && p.scale ? `${p.camelot} · ${p.scale}` : p.camelot || p.scale || "—";
+    const changeAgo = fmtShortAgo(p.last_change_at);
 
     return el("tr", {
       dataset: { projectId: p.project_id },
@@ -219,6 +243,9 @@ function renderTableView(host) {
       el("td", { className: "mono" }, p.iteration || "—"),
       el("td", { className: "mono" }, String(p.bounce_count || 0)),
       el("td", {}, p.open_feedback_count > 0 ? el("span", { className: "chip chip-warn mono" }, `💬 ${p.open_feedback_count}`) : "0"),
+      el("td", { className: "table-last-change", title: p.last_change_summary || "" }, p.last_change_summary
+        ? [p.last_change_summary, changeAgo ? el("span", { className: "change-time" }, ` · ${changeAgo}`) : null]
+        : "—"),
       el("td", {}, [el("button", {
         type: "button",
         className: `${isPlaying ? "primary-btn" : "ghost-btn"} small-btn mono`,
@@ -240,6 +267,7 @@ function renderTableView(host) {
       el("th", {}, "Version"),
       el("th", {}, "Bounces"),
       el("th", { className: "sortable", onClick: () => toggleTableSort("feedback_desc", "updated_desc") }, "Feedback"),
+      el("th", { className: "sortable", onClick: () => toggleTableSort("last_change_desc", "updated_desc") }, "Last Changed"),
       el("th", {}, "Actions"),
     ])),
     el("tbody", {}, rows),
@@ -280,6 +308,7 @@ export function renderWorkspaceView() {
 }
 
 export function initBoard() {
+  Bus.on("theme:changed", () => { if (S.screen === "workspace") renderWorkspaceView(); });
   Bus.on("playback:state", () => {
     document.querySelectorAll(".proj-card[data-project-id]").forEach((card) => {
       card.classList.toggle("is-playing", card.dataset.projectId === S.player.projectId && S.player.playing);

@@ -129,6 +129,15 @@ export async function renderSettingsDrawer(container) {
     type: "number", min: "1", max: "300", step: "1", className: "text-input mono small-input",
     value: S.settings?.git_note_debounce_sec ?? 15,
   });
+  const defaultViewSel = el("select", {
+    className: "select-input",
+  }, [
+    ["board", "Status Board"],
+    ["table", "Table View"],
+    ["feedback", "Open Feedback"],
+  ].map(([val, lbl]) =>
+    el("option", { value: val, selected: (S.settings?.default_view_mode || "board") === val }, lbl)
+  ));
   const pauseHotkeyChk = el("input", {
     type: "checkbox",
     checked: Boolean(S.settings?.pause_on_marker_hotkey),
@@ -143,6 +152,7 @@ export async function renderSettingsDrawer(container) {
           patch: {
             ableton_app_path: appPathIn.value.trim(),
             git_note_debounce_sec: Math.max(1, Number(debounceIn.value) || 15),
+            default_view_mode: defaultViewSel.value,
             pause_on_marker_hotkey: pauseHotkeyChk.checked,
           },
         });
@@ -151,6 +161,7 @@ export async function renderSettingsDrawer(container) {
       } catch (err) { toast(err.message, { kind: "error" }); }
     },
   }, [
+    el("label", { className: "field-label" }, ["Default Workspace View", defaultViewSel]),
     el("label", { className: "field-label" }, ["Ableton Live .app Path", appPathIn]),
     el("label", { className: "field-label" }, ["Git Note Auto-Commit Debounce (seconds)", debounceIn]),
     el("label", { className: "checkbox-inline" }, [pauseHotkeyChk, "Pause audio playback when pressing M marker hotkey"]),
@@ -192,7 +203,25 @@ export async function renderSettingsDrawer(container) {
     el("option", { value: lvl, selected: lvl === logLevel }, lvl === "all" ? "All Levels" : lvl)
   ));
 
+  const presetKey = S.settings?.theme_preset || "high_contrast_dark";
+  const presetLabel = Object.keys(S.settings?.custom_colors || {}).length
+    ? "Custom Palette"
+    : S.staticDefaults?.theme_presets?.[presetKey]?.label || presetKey;
+
   container.appendChild(el("div", { className: "drawer-stack" }, [
+    el("section", { className: "panel-section" }, [
+      el("div", { className: "section-header" }, [
+        el("h3", {}, "Appearance & Readability"),
+        el("button", {
+          type: "button", className: "ghost-btn small-btn",
+          onClick: () => Bus.emit("drawer:open", { drawer: "appearance" }),
+        }, "Open Appearance & Theme Studio"),
+      ]),
+      el("div", { className: "pill-row" }, [
+        el("span", { className: "chip mono" }, `Font Scale: ${S.settings?.base_font_px || 16}px`),
+        el("span", { className: "chip" }, `Theme: ${presetLabel}`),
+      ]),
+    ]),
     el("section", { className: "panel-section" }, [
       el("h3", {}, "External Bounce Folders"),
       extHost,

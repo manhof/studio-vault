@@ -11,6 +11,7 @@ from typing import Any
 
 from studio_vault.config.paths import expand_path, sanitize_tilde, stable_id
 from studio_vault.config.settings import camelot_for_scale
+from studio_vault.core.activity_summary import summarize_row_last_change
 from studio_vault.storage.connection import utc_now_iso
 from studio_vault.types import AlsVersionDTO, ProjectCardSummary
 
@@ -177,8 +178,16 @@ class ProjectStorageMixin:
             clauses.append("EXISTS (SELECT 1 FROM feedback_markers fm0 WHERE fm0.project_id = p.project_id AND fm0.resolved = 0)")
 
         query = (
-            "SELECT p.*, "
-            "(SELECT COUNT(*) FROM als_versions av WHERE av.project_id = p.project_id) AS mix_count, "
+            "WITH ln AS (SELECT project_id, updated_at, content, ROW_NUMBER() OVER (PARTITION BY project_id "
+            " ORDER BY updated_at DESC, created_at DESC) AS rn FROM track_notes), "
+            "lm AS (SELECT project_id, updated_at, timestamp_sec, content, resolved, ROW_NUMBER() OVER ("
+            " PARTITION BY project_id ORDER BY updated_at DESC, created_at DESC) AS rn FROM feedback_markers), "
+            "lb AS (SELECT project_id, added_at, COALESCE(NULLIF(display_name, ''), bounce_file_key, '') AS b_name, "
+            " ROW_NUMBER() OVER (PARTITION BY project_id ORDER BY added_at DESC, mtime_ns DESC) AS rn "
+            " FROM bounces WHERE COALESCE(added_at, '') != ''), "
+            "lc AS (SELECT project_id, committed_at, subject, ROW_NUMBER() OVER (PARTITION BY project_id "
+            " ORDER BY seq_order ASC, committed_at DESC) AS rn FROM git_commits_cache WHERE COALESCE(committed_at, '') != '') "
+            "SELECT p.*, (SELECT COUNT(*) FROM als_versions av WHERE av.project_id = p.project_id) AS mix_count, "
             "(SELECT COUNT(*) FROM bounces b WHERE b.project_id = p.project_id) AS bounce_count, "
             "(SELECT b2.bounce_id FROM bounces b2 WHERE b2.project_id = p.project_id "
             " ORDER BY CASE b2.source_kind WHEN 'managed_master' THEN 0 WHEN 'project_demo' THEN 1 ELSE 2 END ASC, "
@@ -186,18 +195,29 @@ class ProjectStorageMixin:
             "(SELECT COUNT(*) FROM feedback_markers fm WHERE fm.project_id = p.project_id AND fm.resolved = 0) AS open_feedback_count, "
             "(SELECT COUNT(*) FROM feedback_markers fm2 WHERE fm2.project_id = p.project_id) AS total_feedback_count, "
             "(SELECT COUNT(*) FROM track_notes tn WHERE tn.project_id = p.project_id) AS note_count, "
-            "EXISTS (SELECT 1 FROM artwork_thumbs at WHERE at.project_id = p.project_id) AS has_thumb "
-            f"FROM projects p WHERE {' AND '.join(clauses)} "
-            "ORDER BY COALESCE(p.updated_at, '') DESC, LOWER(COALESCE(p.title, '')) ASC;"
+            "EXISTS (SELECT 1 FROM artwork_thumbs at WHERE at.project_id = p.project_id) AS has_thumb, "
+            "ln.updated_at AS ln_at, ln.content AS ln_body, lm.updated_at AS lm_at, lm.timestamp_sec AS lm_sec, "
+            "lm.content AS lm_body, lm.resolved AS lm_res, lb.added_at AS lb_at, lb.b_name AS lb_name, "
+            "lc.committed_at AS lc_at, lc.subject AS lc_subj FROM projects p "
+            "LEFT JOIN ln ON ln.project_id = p.project_id AND ln.rn = 1 "
+            "LEFT JOIN lm ON lm.project_id = p.project_id AND lm.rn = 1 "
+            "LEFT JOIN lb ON lb.project_id = p.project_id AND lb.rn = 1 "
+            "LEFT JOIN lc ON lc.project_id = p.project_id AND lc.rn = 1 "
+            f"WHERE {' AND '.join(clauses)} ORDER BY COALESCE(p.updated_at, '') DESC, LOWER(COALESCE(p.title, '')) ASC;"
         )
         with self._lock:
             rows = self._conn.execute(query, tuple(params)).fetchall()
 
         cards: list[ProjectCardSummary] = []
         for r in rows:
-            rel = _parse_json(r["release_json"], {})
-            art = _parse_json(r["artwork_json"], {})
+            rel, art = _parse_json(r["release_json"], {}), _parse_json(r["artwork_json"], {})
             rel_d = rel if isinstance(rel, dict) else {}
+            last_sum, last_at = summarize_row_last_change(
+                r["history_json"], (str(r["ln_at"]), str(r["ln_body"] or "")) if r["ln_at"] else None,
+                (str(r["lm_at"]), float(r["lm_sec"] or 0.0), str(r["lm_body"] or ""), int(r["lm_res"] or 0)) if r["lm_at"] else None,
+                (str(r["lb_at"]), str(r["lb_name"] or "")) if r["lb_at"] else None,
+                (str(r["lc_at"]), str(r["lc_subj"] or "")) if r["lc_at"] else None, str(r["updated_at"] or ""),
+            )
             cards.append(ProjectCardSummary(
                 project_id=str(r["project_id"]), title=str(r["title"] or "Untitled"), artist=r["artist"],
                 featured_artists=tuple(str(x) for x in _parse_json(r["featured_artists_json"], []) if x),
@@ -213,10 +233,9 @@ class ProjectStorageMixin:
                 open_feedback_count=int(r["open_feedback_count"] or 0),
                 total_feedback_count=int(r["total_feedback_count"] or 0),
                 note_count=int(r["note_count"] or 0), health_status=str(r["health_status"] or "unknown"),
-                dirty_git=bool(r["dirty_git"]),
-                project_dir_tilde=sanitize_tilde(str(r["project_dir"])),
-                song_folder_tilde=sanitize_tilde(str(r["song_folder"])),
-                updated_at=str(r["updated_at"] or ""),
+                dirty_git=bool(r["dirty_git"]), project_dir_tilde=sanitize_tilde(str(r["project_dir"])),
+                song_folder_tilde=sanitize_tilde(str(r["song_folder"])), updated_at=str(r["updated_at"] or ""),
+                last_change_summary=last_sum, last_change_at=last_at,
             ))
         return cards
 

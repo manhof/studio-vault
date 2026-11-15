@@ -17,7 +17,7 @@
 
     <div id="brand-lockup" class="brand-lockup" role="button" tabindex="0" title="Return to Studio Hub">
       <span class="brand-mark">STUDIO VAULT</span>
-      <span id="app-version" class="mono version-pill">v0.1.0</span>
+      <span id="app-version" class="mono version-pill">v0.2.0</span>
     </div>
 
     <nav id="view-switcher" class="mode-switch" aria-label="Workspace View" hidden>
@@ -43,6 +43,11 @@
           <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
           <polyline points="21 3 21 9 15 9"></polyline>
         </svg>
+      </button>
+
+      <button id="btn-appearance" type="button" class="ghost-btn small-btn" title="Font Size &amp; Color Theme">
+        <span>Aa</span>
+        <span class="hide-narrow">Appearance</span>
       </button>
 
       <button id="btn-shortcuts" class="icon-btn mono" type="button" title="Keyboard Shortcuts (H)" aria-label="Keyboard Shortcuts">?</button>
@@ -171,6 +176,7 @@
         <button id="btn-reveal-finder" class="ghost-btn small-btn" type="button">Finder</button>
         <button id="btn-commit-dirty" class="primary-btn small-btn" type="button" hidden>Commit Pending</button>
       </div>
+      <div id="proj-latest-change" class="latest-change-banner" hidden></div>
       <div id="proj-drawer-tabs" class="mode-switch drawer-tabs" role="tablist">
         <button class="mode-btn active" type="button" data-tab="feedback" role="tab">Feedback</button>
         <button class="mode-btn" type="button" data-tab="metadata" role="tab">Metadata</button>

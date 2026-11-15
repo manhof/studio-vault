@@ -3,7 +3,7 @@
  */
 
 export const S = {
-  version: "0.1.0",
+  version: "0.2.0",
   appName: "Studio Vault",
   screen: "hub", // "hub" | "workspace"
   viewMode: "board", // "board" | "table" | "feedback"
@@ -18,6 +18,7 @@ export const S = {
     note_categories: [],
     marker_categories: [],
     supported_links: [],
+    theme_presets: {},
   },
 
   projects: [],
@@ -35,7 +36,7 @@ export const S = {
   // Active Track Workspace Drawer
   activeProjectId: null,
   activeDetail: null, // { project, card, versions, bounces, notes, markers, commits, health }
-  activeDrawer: null, // null | "project" | "watcher" | "demos" | "settings" | "shortcuts"
+  activeDrawer: null, // null | "project" | "watcher" | "demos" | "settings" | "appearance" | "shortcuts"
   activeProjectTab: "feedback", // "feedback" | "metadata" | "git" | "mixes"
 
   // Audio Player & Waveform State
@@ -70,5 +71,7 @@ export const S = {
 export function statusMeta(statusKey) {
   const list = S.staticDefaults?.status_lifecycle || [];
   const found = list.find((item) => item.key === statusKey);
-  return found || { key: statusKey || "wip", label: statusKey || "WIP", color: "#8A8F98" };
+  const base = found || { key: statusKey || "wip", label: statusKey || "WIP", color: "#8A8F98" };
+  const custom = S.settings?.status_colors?.[base.key];
+  return custom ? { ...base, color: custom } : base;
 }

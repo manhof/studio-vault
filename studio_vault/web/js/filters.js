@@ -48,6 +48,7 @@ export function applyFilters() {
         p.scale,
         p.camelot,
         p.iteration,
+        p.last_change_summary,
         p.bpm ? `${p.bpm}` : "",
       ]
         .filter(Boolean)
@@ -70,6 +71,8 @@ export function applyFilters() {
         return (Number(b.bpm) || 0) - (Number(a.bpm) || 0);
       case "feedback_desc":
         return (Number(b.open_feedback_count) || 0) - (Number(a.open_feedback_count) || 0);
+      case "last_change_desc":
+        return String(b.last_change_at || b.updated_at || "").localeCompare(String(a.last_change_at || a.updated_at || ""));
       case "updated_desc":
       default:
         return String(b.updated_at || "").localeCompare(String(a.updated_at || ""));
@@ -187,6 +190,7 @@ export function renderFilterBar() {
       },
       [
         el("option", { value: "updated_desc" }, "Sort: Recently Updated"),
+        el("option", { value: "last_change_desc" }, "Sort: Latest Change"),
         el("option", { value: "title_asc" }, "Sort: Title A → Z"),
         el("option", { value: "bpm_asc" }, "Sort: BPM Low → High"),
         el("option", { value: "bpm_desc" }, "Sort: BPM High → Low"),

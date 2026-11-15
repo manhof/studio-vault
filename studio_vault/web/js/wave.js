@@ -81,8 +81,8 @@ function rebuildOffscreenBitmaps() {
   offPlayed.height = h;
 
   const peaks = S.player.peaks || buildPlaceholderPeaks();
-  paintBars(offBase, peaks, cssToken("--line-strong", "#343843"));
-  paintBars(offPlayed, peaks, cssToken("--accent", "#00d6b4"));
+  paintBars(offBase, peaks, cssToken("--line-strong", "#47566f"));
+  paintBars(offPlayed, peaks, cssToken("--accent", "#38bdf8"));
   drawWaveformFrame();
 }
 
@@ -113,7 +113,7 @@ function drawWaveformFrame() {
 
   const dpr = Math.max(1, window.devicePixelRatio || 1);
   const lineW = Math.max(1, Math.round(1.5 * dpr));
-  ctx.fillStyle = cssToken("--ink", "#ecedef");
+  ctx.fillStyle = cssToken("--ink", "#f8fafc");
   ctx.fillRect(Math.max(0, Math.min(w - lineW, playX)), 0, lineW, h);
 }
 
@@ -267,6 +267,7 @@ export function initWave() {
       }
     });
     Bus.on("wave:pins-refresh", ({ markers } = {}) => renderWaveformPins(markers));
+    Bus.on("theme:changed", () => rebuildOffscreenBitmaps());
   }
 
   if (!waveWrap || !waveCanvas) return;

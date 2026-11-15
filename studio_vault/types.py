@@ -58,6 +58,20 @@ class ProjectCardSummary:
     project_dir_tilde: str
     song_folder_tilde: str
     updated_at: str
+    last_change_summary: str = ""
+    last_change_at: str = ""
+
+
+@dataclass(frozen=True)
+class LatestChangeDTO:
+    kind: str  # als_save | checkpoint | feedback | note | status | bounce | metadata
+    headline: str
+    summary: str
+    timestamp: str
+    bullets: tuple[str, ...] = field(default_factory=tuple)
+    last_als_summary: str | None = None
+    last_als_timestamp: str | None = None
+    last_als_commit: str | None = None
 
 
 @dataclass(frozen=True)

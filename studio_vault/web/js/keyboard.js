@@ -9,6 +9,7 @@ import { openQuickMarkerPopover } from "./feedback_panel.js";
 import { focusSearchInput } from "./filters.js";
 import { seekRelative, togglePlayPause } from "./player.js";
 import { S } from "./state.js";
+import { adjustFontScale, resetFontScale } from "./theme.js";
 import { closeActiveModal, isModalOpen, modal } from "./toasts.js";
 
 let bound = false;
@@ -20,6 +21,7 @@ const SHORTCUT_ROWS = [
   ["Z", "Undo last project status change"],
   ["1 / 2 / 3", "Switch Board / Table / Open Feedback view"],
   ["/", "Jump to Workspace search bar"],
+  ["⌘+ / ⌘- / ⌘0", "Increase, decrease, or reset UI font scale (12px–22px)"],
   ["Esc", "Close active modal, popover, or workspace drawer"],
   ["H or ?", "Open keyboard shortcuts reference"],
   ["⌘F", "Toggle native macOS fullscreen window"],
@@ -32,7 +34,7 @@ function isTextEditableTarget(target) {
   if (tag === "TEXTAREA" || tag === "SELECT") return true;
   if (tag === "INPUT") {
     const t = (target.getAttribute("type") || "text").toLowerCase();
-    return !["range", "checkbox", "radio", "button", "submit"].includes(t);
+    return !["range", "checkbox", "radio", "button", "submit", "color"].includes(t);
   }
   return false;
 }
@@ -41,7 +43,7 @@ export function openShortcutsModal() {
   const rows = SHORTCUT_ROWS.map(([keys, desc]) =>
     el("div", { className: "als-row" }, [
       el("kbd", {}, keys),
-      el("span", { style: { color: "var(--soft)", fontSize: "13px" } }, desc),
+      el("span", { style: { color: "var(--soft)", fontSize: "var(--fs-s)" } }, desc),
     ])
   );
   const body = el("div", { className: "root-list" }, rows);
@@ -55,10 +57,27 @@ export function openShortcutsModal() {
 function handleKeydown(ev) {
   if (ev.isComposing) return;
 
-  if (ev.metaKey && !ev.ctrlKey && !ev.altKey && !ev.shiftKey && ev.key.toLowerCase() === "f") {
-    ev.preventDefault();
-    api("toggle_fullscreen").catch(() => {});
-    return;
+  if (ev.metaKey && !ev.ctrlKey && !ev.altKey) {
+    if (!ev.shiftKey && ev.key.toLowerCase() === "f") {
+      ev.preventDefault();
+      api("toggle_fullscreen").catch(() => {});
+      return;
+    }
+    if (ev.key === "=" || ev.key === "+") {
+      ev.preventDefault();
+      adjustFontScale(1);
+      return;
+    }
+    if (ev.key === "-" || ev.key === "_") {
+      ev.preventDefault();
+      adjustFontScale(-1);
+      return;
+    }
+    if (!ev.shiftKey && ev.key === "0") {
+      ev.preventDefault();
+      resetFontScale();
+      return;
+    }
   }
 
   if (isModalOpen()) {

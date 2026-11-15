@@ -13,13 +13,26 @@ import { renderMetadataTab } from "./metadata_editor.js";
 import { initPlayer, playProjectBounce, seekRelative, togglePlayPause } from "./player.js";
 import { renderSettingsDrawer } from "./settings_and_logs.js";
 import { S } from "./state.js";
+import { applyThemeAndScale, renderAppearanceDrawer } from "./theme.js";
 import { modal, toast } from "./toasts.js";
 import { renderDemosDrawer, renderWatcherDrawer } from "./watcher_and_demos.js";
 import { initWave } from "./wave.js";
 
 const $ = (id) => document.getElementById(id);
-let pollBusy = false;
-let dragDepth = 0;
+const KIND_LABELS = { als_save: "Ableton .als", checkpoint: "Git Checkpoint", feedback: "Mix Feedback", note: "Track Note", status: "Status Change", bounce: "Audio Bounce" };
+let pollBusy = false, dragDepth = 0;
+
+function fmtRelativeTime(isoStr) {
+  if (!isoStr) return "";
+  const d = new Date(isoStr);
+  if (Number.isNaN(d.getTime())) return String(isoStr).slice(0, 10);
+  const s = Math.max(0, Math.floor((Date.now() - d.getTime()) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  const days = Math.floor(s / 86400);
+  return days < 14 ? `${days}d ago` : d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
 
 function upsertProjectCard(card) {
   if (!card?.project_id) return;
@@ -31,8 +44,8 @@ function upsertProjectCard(card) {
 function updateFooter() {
   if ($("footer-hints")) {
     $("footer-hints").innerHTML = S.screen === "hub"
-      ? "<span>Drop any Ableton folder to track</span><span><kbd>1</kbd> Board</span><span><kbd>2</kbd> Table</span><span><kbd>H</kbd> Shortcuts</span>"
-      : "<span><kbd>Space</kbd> Play/Pause</span><span><kbd>M</kbd> +Feedback</span><span><kbd>Z</kbd> Undo Move</span><span><kbd>/</kbd> Search</span><span><kbd>Esc</kbd> Close</span>";
+      ? "<span>Drop any Ableton folder to track</span><span><kbd>1</kbd> Board</span><span><kbd>2</kbd> Table</span><span><kbd>⌘+</kbd>/<kbd>⌘-</kbd> Zoom</span><span><kbd>H</kbd> Shortcuts</span>"
+      : "<span><kbd>Space</kbd> Play/Pause</span><span><kbd>M</kbd> +Feedback</span><span><kbd>Z</kbd> Undo Move</span><span><kbd>/</kbd> Search</span><span><kbd>⌘+</kbd>/<kbd>⌘-</kbd> Zoom</span><span><kbd>Esc</kbd> Close</span>";
   }
   if ($("footer-status")) {
     const dirty = S.projects.filter((p) => p.dirty_git).length;
@@ -41,7 +54,7 @@ function updateFooter() {
 }
 
 function updateTopbarAndHub() {
-  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.1.0"}`;
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.2.0"}`;
   const running = Boolean(S.watcher?.running);
   $("watcher-dot")?.classList.toggle("connected", running);
   if ($("watcher-label")) $("watcher-label").textContent = running ? "Watcher Live" : "Watcher Off";
@@ -104,6 +117,33 @@ function switchProjectTab(tab) {
   for (const key of ["feedback", "metadata", "git", "mixes"]) { if ($(`tab-${key}`)) $(`tab-${key}`).hidden = key !== S.activeProjectTab; }
 }
 
+function renderLatestChangeBanner(detail) {
+  const banner = $("proj-latest-change");
+  if (!banner) return;
+  const lc = detail?.latest_change;
+  if (!lc || (!lc.headline && !lc.summary)) { banner.hidden = true; return; }
+  banner.hidden = false;
+  banner.innerHTML = "";
+  const canDiff = Boolean((detail.commits && detail.commits.length > 0) || lc.last_als_commit || detail.dirty_git);
+  const diffBtn = canDiff ? el("button", {
+    type: "button", className: "ghost-btn small-btn",
+    onClick: () => {
+      switchProjectTab("git");
+      Bus.emit("git:inspect-commit", { projectId: detail.project_id, commitHash: lc.last_als_commit || detail.commits?.[0]?.commit_hash || null, dirtyGit: Boolean(detail.dirty_git) });
+    },
+  }, "View Diff →") : null;
+  const relTs = fmtRelativeTime(lc.timestamp), alsTs = fmtRelativeTime(lc.last_als_timestamp);
+  banner.appendChild(el("div", { className: "latest-change-head" }, [
+    el("div", { className: "latest-change-meta" }, [el("span", { className: "chip chip-accent" }, KIND_LABELS[lc.kind] || "Latest Change"), relTs ? el("span", { className: "mono" }, relTs) : null]),
+    diffBtn,
+  ]));
+  banner.appendChild(el("p", { className: "latest-change-headline" }, lc.headline || lc.summary));
+  if (Array.isArray(lc.bullets) && lc.bullets.length) banner.appendChild(el("ul", { className: "latest-change-bullets" }, lc.bullets.slice(0, 3).map((b) => el("li", {}, b))));
+  if (lc.kind !== "als_save" && lc.last_als_summary) {
+    banner.appendChild(el("div", { className: "latest-als-sub" }, [el("span", {}, `Last Ableton .als change: ${lc.last_als_summary}`), alsTs ? el("span", { className: "mono" }, alsTs) : null]));
+  }
+}
+
 function renderProjectDrawerContents(detail, { skipFocusedMetadata = false } = {}) {
   if ($("proj-drawer-title")) $("proj-drawer-title").textContent = detail.title || "Untitled";
   const statusSel = $("proj-drawer-status-select");
@@ -112,6 +152,7 @@ function renderProjectDrawerContents(detail, { skipFocusedMetadata = false } = {
     for (const st of S.staticDefaults?.status_lifecycle || []) statusSel.appendChild(el("option", { value: st.key, selected: detail.status === st.key }, st.label));
   }
   if ($("btn-commit-dirty")) $("btn-commit-dirty").hidden = !detail.dirty_git;
+  renderLatestChangeBanner(detail);
   renderFeedbackTab($("tab-feedback"), detail);
   const metaHost = $("tab-metadata");
   if (!(skipFocusedMetadata && metaHost?.contains(document.activeElement))) renderMetadataTab(metaHost, detail);
@@ -134,18 +175,18 @@ export async function openProjectDrawer(projectId, tab = null) {
 }
 
 export function openAuxDrawer(kind) {
-  const aux = $("aux-drawer");
-  const body = $("aux-drawer-body");
+  const aux = $("aux-drawer"), body = $("aux-drawer-body");
   if (!aux || !body) return;
   S.activeDrawer = kind;
   $("project-drawer")?.setAttribute("hidden", "");
   $("drawer-backdrop")?.removeAttribute("hidden");
   aux.hidden = false;
   body.innerHTML = "";
-  const titles = { watcher: "Folder Watcher & Untracked Inbox", demos: "Export Unsigned Demos (APFS)", settings: "Studio Settings & Diagnostics" };
+  const titles = { watcher: "Folder Watcher & Untracked Inbox", demos: "Export Unsigned Demos (APFS)", appearance: "Appearance, Font Scale & Theme", settings: "Studio Settings & Diagnostics" };
   if ($("aux-drawer-title")) $("aux-drawer-title").textContent = titles[kind] || "Studio Vault";
   if (kind === "watcher") renderWatcherDrawer(body);
   else if (kind === "demos") renderDemosDrawer(body);
+  else if (kind === "appearance") renderAppearanceDrawer(body);
   else if (kind === "settings") renderSettingsDrawer(body);
 }
 
@@ -238,12 +279,8 @@ function bindShellEvents() {
   $("btn-home")?.addEventListener("click", goHome);
   $("brand-lockup")?.addEventListener("click", goHome);
   $("brand-lockup")?.addEventListener("keydown", (e) => { if (e.key === "Enter") goHome(); });
-  for (const [id, mode] of [["btn-enter-board", "board"], ["btn-enter-table", "table"], ["btn-view-board", "board"], ["btn-view-table", "table"], ["btn-view-feedback", "feedback"]]) {
-    $(id)?.addEventListener("click", () => switchScreen("workspace", mode));
-  }
-  for (const [id, drawer] of [["btn-watcher-pill", "watcher"], ["btn-hub-watcher", "watcher"], ["btn-demos-open", "demos"], ["btn-hub-demos", "demos"], ["btn-settings", "settings"]]) {
-    $(id)?.addEventListener("click", () => openAuxDrawer(drawer));
-  }
+  for (const [id, mode] of [["btn-enter-board", "board"], ["btn-enter-table", "table"], ["btn-view-board", "board"], ["btn-view-table", "table"], ["btn-view-feedback", "feedback"]]) $(id)?.addEventListener("click", () => switchScreen("workspace", mode));
+  for (const [id, drawer] of [["btn-watcher-pill", "watcher"], ["btn-hub-watcher", "watcher"], ["btn-demos-open", "demos"], ["btn-hub-demos", "demos"], ["btn-appearance", "appearance"], ["btn-settings", "settings"]]) $(id)?.addEventListener("click", () => openAuxDrawer(drawer));
   $("btn-hub-add-folder")?.addEventListener("click", handleAddStudioFolder);
   $("btn-shortcuts")?.addEventListener("click", openShortcutsModal);
   $("btn-scan-now")?.addEventListener("click", async () => {
@@ -257,14 +294,8 @@ function bindShellEvents() {
   });
   for (const id of ["drawer-backdrop", "btn-close-project-drawer", "btn-close-aux-drawer"]) $(id)?.addEventListener("click", closeAllDrawers);
   $("proj-drawer-status-select")?.addEventListener("change", (ev) => { if (S.activeProjectId) changeProjectStatus(S.activeProjectId, ev.target.value); });
-  $("btn-open-ableton")?.addEventListener("click", () => {
-    const t = S.activeDetail?.active_als_path_tilde || S.activeDetail?.project_dir_tilde;
-    if (t) api("open_in_ableton", { als_path: t }).catch((e) => toast(e.message, { kind: "error" }));
-  });
-  $("btn-reveal-finder")?.addEventListener("click", () => {
-    const t = S.activeDetail?.song_folder_tilde || S.activeDetail?.project_dir_tilde;
-    if (t) api("reveal_in_finder", { target_path: t }).catch((e) => toast(e.message, { kind: "error" }));
-  });
+  $("btn-open-ableton")?.addEventListener("click", () => { const t = S.activeDetail?.active_als_path_tilde || S.activeDetail?.project_dir_tilde; if (t) api("open_in_ableton", { als_path: t }).catch((e) => toast(e.message, { kind: "error" })); });
+  $("btn-reveal-finder")?.addEventListener("click", () => { const t = S.activeDetail?.song_folder_tilde || S.activeDetail?.project_dir_tilde; if (t) api("reveal_in_finder", { target_path: t }).catch((e) => toast(e.message, { kind: "error" })); });
   $("btn-commit-dirty")?.addEventListener("click", async () => {
     if (!S.activeProjectId) return;
     try {
@@ -274,7 +305,6 @@ function bindShellEvents() {
     } catch (err) { toast(err.message, { kind: "error" }); }
   });
   $("proj-drawer-tabs")?.addEventListener("click", (ev) => { const btn = ev.target?.closest?.("button[data-tab]"); if (btn) switchProjectTab(btn.dataset.tab); });
-
   window.__vaultHandleDrop = handleDroppedPaths;
   window.addEventListener("dragenter", (ev) => { if (Array.from(ev.dataTransfer?.types || []).includes("Files")) { dragDepth += 1; $("drop-overlay")?.removeAttribute("hidden"); } });
   window.addEventListener("dragleave", (ev) => { if (Array.from(ev.dataTransfer?.types || []).includes("Files") && --dragDepth <= 0) { dragDepth = 0; $("drop-overlay")?.setAttribute("hidden", ""); } });
@@ -282,15 +312,15 @@ function bindShellEvents() {
 }
 
 async function bootstrap() {
+  applyThemeAndScale(S.settings, S.staticDefaults);
   bindShellEvents(); initBoard(); initKeyboard(); initWave(); initPlayer(); initFeedbackPanel();
-  Bus.on("project:open", ({ projectId, project_id, tab } = {}) => openProjectDrawer(projectId || project_id, tab));
-  Bus.on("project:selected", ({ projectId, project_id, tab } = {}) => openProjectDrawer(projectId || project_id, tab));
+  for (const ev of ["project:open", "project:selected"]) Bus.on(ev, ({ projectId, project_id, tab } = {}) => openProjectDrawer(projectId || project_id, tab));
   Bus.on("project:refresh", refreshProjectAndBoard);
   Bus.on("projects:refresh", refreshProjectAndBoard);
   Bus.on("projects:reload", () => refreshProjectAndBoard({}));
   Bus.on("watcher:update", (st) => { if (st) { S.watcher = st; updateTopbarAndHub(); } });
   Bus.on("discovery:update", (items) => { if (Array.isArray(items)) { S.discoveryItems = items; updateTopbarAndHub(); } });
-  Bus.on("settings:updated", (cfg) => { if (cfg) { S.settings = cfg; updateTopbarAndHub(); } });
+  Bus.on("settings:updated", (cfg) => { if (cfg) { S.settings = cfg; applyThemeAndScale(S.settings, S.staticDefaults); updateTopbarAndHub(); } });
   Bus.on("view:switch", ({ view }) => switchScreen("workspace", view));
   Bus.on("screen:workspace", () => { if (S.screen !== "workspace") switchScreen("workspace", S.viewMode); });
   Bus.on("drawer:close", closeAllDrawers);
@@ -301,11 +331,11 @@ async function bootstrap() {
   try {
     const boot = await api("bootstrap_state");
     Object.assign(S, {
-      version: boot.version || S.version, appName: boot.app_name || S.appName, settings: boot.settings || {},
-      viewMode: boot.settings?.default_view_mode || S.viewMode,
+      version: boot.version || S.version, appName: boot.app_name || S.appName, settings: boot.settings || {}, viewMode: boot.settings?.default_view_mode || S.viewMode,
       staticDefaults: boot.static_defaults || S.staticDefaults, projects: Array.isArray(boot.projects) ? boot.projects : [],
       watcher: boot.watcher || S.watcher, discoveryItems: Array.isArray(boot.discovery_items) ? boot.discovery_items : [], scanning: Boolean(boot.scanning),
     });
+    applyThemeAndScale(S.settings, S.staticDefaults);
   } catch (err) { toast(`Bootstrap error: ${err.message}`, { kind: "error" }); }
   initFilters(); switchScreen("hub"); window.setInterval(pollNoticesTick, 2000);
 }

@@ -3,7 +3,7 @@
 .player-bar {
   min-width: 0;
   display: grid;
-  grid-template-columns: minmax(190px, 270px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(190px, calc(270px * var(--ui-scale, 1))) minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
   padding: 10px 16px;
@@ -25,8 +25,8 @@
 
 .player-art-wrap {
   position: relative;
-  width: 44px;
-  height: 44px;
+  width: calc(44px * var(--ui-scale, 1));
+  height: calc(44px * var(--ui-scale, 1));
   border-radius: 8px;
   overflow: hidden;
   flex-shrink: 0;
@@ -52,7 +52,7 @@
 }
 
 .player-title {
-  font-size: 13px;
+  font-size: var(--fs-m);
   font-weight: 700;
   color: var(--ink);
   white-space: nowrap;
@@ -61,7 +61,7 @@
 }
 
 .player-artist {
-  font-size: var(--fs-s);
+  font-size: var(--fs-xs);
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
@@ -91,11 +91,11 @@
 }
 
 .play-btn {
-  min-width: 34px;
+  min-width: calc(34px * var(--ui-scale, 1));
 }
 
 .player-clock {
-  font-size: var(--fs-s);
+  font-size: var(--fs-xs);
   color: var(--soft);
   margin-left: 4px;
 }
@@ -115,9 +115,9 @@
 .bounce-select {
   width: auto;
   min-width: 130px;
-  max-width: 240px;
+  max-width: calc(240px * var(--ui-scale, 1));
   padding: 4px 8px;
-  font-size: var(--fs-s);
+  font-size: var(--fs-xs);
 }
 
 /* Waveform Canvas & Interactive @MM:SS Pins */
@@ -125,7 +125,7 @@
   position: relative;
   min-width: 0;
   width: 100%;
-  height: 54px;
+  height: calc(56px * var(--ui-scale, 1));
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -133,7 +133,7 @@
 }
 
 .player-bar.expanded .wave-wrap {
-  height: 92px;
+  height: calc(92px * var(--ui-scale, 1));
 }
 
 #wave-canvas {
@@ -150,7 +150,7 @@
   top: 0;
   left: 0;
   right: 0;
-  height: 18px;
+  height: calc(20px * var(--ui-scale, 1));
   pointer-events: none;
   z-index: 4;
 }
@@ -159,21 +159,21 @@
   position: absolute;
   top: 2px;
   transform: translateX(-50%);
-  min-width: 12px;
-  height: 14px;
-  padding: 0 4px;
+  min-width: calc(15px * var(--ui-scale, 1));
+  height: calc(17px * var(--ui-scale, 1));
+  padding: 0 5px;
   border-radius: 999px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 700;
-  line-height: 12px;
+  line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   pointer-events: auto;
   border: 1px solid transparent;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 2px 6px color-mix(in srgb, #000 35%, transparent);
   transition: transform 0.12s ease;
 }
 .wave-pin:hover {
@@ -189,7 +189,7 @@
 .wave-pin.pin-warn,
 .wave-pin.pin-open.pin-cat-arrangement,
 .wave-pin.pin-open.pin-cat-mastering {
-  background: #ff9f43;
+  background: var(--warn);
   color: #161006;
 }
 
@@ -199,9 +199,9 @@
 }
 
 .wave-pin.pin-resolved {
-  background: rgba(75, 227, 160, 0.2);
-  color: var(--ok);
-  border-color: rgba(75, 227, 160, 0.55);
+  background: color-mix(in srgb, var(--ok) 18%, var(--panel));
+  color: color-mix(in srgb, var(--ok) 78%, var(--ink));
+  border-color: color-mix(in srgb, var(--ok) 50%, var(--line));
 }
 
 .wave-hover {
@@ -214,13 +214,13 @@
   border: 1px solid var(--line-strong);
   border-radius: 6px;
   padding: 4px 8px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   white-space: nowrap;
-  max-width: 300px;
+  max-width: calc(300px * var(--ui-scale, 1));
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: none;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 6px 18px color-mix(in srgb, #000 32%, transparent);
   z-index: 12;
 }
 
@@ -229,12 +229,12 @@
   bottom: calc(100% + 10px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(420px, 92vw);
+  width: min(calc(420px * var(--ui-scale, 1)), 92vw);
   background: var(--raised);
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   padding: 12px;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+  box-shadow: 0 16px 40px color-mix(in srgb, #000 44%, transparent);
   z-index: 38;
   display: flex;
   flex-direction: column;
@@ -250,12 +250,12 @@
 }
 
 .vol-label {
-  font-size: 10px;
+  font-size: var(--fs-xs);
   color: var(--muted);
 }
 
 #player-volume {
-  width: 82px;
+  width: calc(82px * var(--ui-scale, 1));
   accent-color: var(--accent);
   cursor: pointer;
 }

@@ -84,6 +84,10 @@ export function cssToken(varName, fallback = "") {
   return val || fallback;
 }
 
+export function clearCssTokenCache() {
+  cssTokenCache.clear();
+}
+
 export function el(tag, attrs = {}, children = []) {
   const node = document.createElement(tag);
   for (const [key, val] of Object.entries(attrs || {})) {

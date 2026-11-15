@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from studio_vault import APP_NAME, __version__
 from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.config.settings import camelot_for_scale, load_static_defaults
+from studio_vault.core.activity_summary import build_latest_change
 from studio_vault.core.bounce_indexer import AUDIO_EXTENSIONS
 from studio_vault.storage.json_sync import ProjectJsonSync
 from studio_vault.types import DemoCandidateDTO, ProjectCardSummary
@@ -137,13 +138,16 @@ class ProjectsApiMixin:
             "active_als_path_tilde": active_als_tilde,
             "created_at": row.get("created_at"), "updated_at": row.get("updated_at"),
         }
+        bounces = self.storage.list_bounces(project_id)
+        notes = self.storage.list_notes(project_id)
+        markers = self.storage.list_markers(project_id)
+        commits = self.git_timeline.list_commits(project_id, limit=30)
+        latest_change = build_latest_change(row, commits, notes, markers, bounces)
         return {
             **project_meta, "project": project_meta,
             "card": self._card_for_project(project_id), "versions": versions,
-            "bounces": self.storage.list_bounces(project_id),
-            "notes": self.storage.list_notes(project_id),
-            "markers": self.storage.list_markers(project_id),
-            "commits": self.git_timeline.list_commits(project_id, limit=30),
+            "bounces": bounces, "notes": notes, "markers": markers, "commits": commits,
+            "latest_change": latest_change,
             "health": self.doctor_service.get_cached_health(project_id),
         }
 

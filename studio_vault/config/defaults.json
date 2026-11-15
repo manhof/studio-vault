@@ -1,5 +1,7 @@
 {
-  "version": "0.1.0",
+  "version": "0.2.0",
+  "base_font_px": 16,
+  "theme_preset": "high_contrast_dark",
   "ableton_skill_dir": "~/.gemini/config/skills/ableton-manager",
   "legacy_demo_config_path": "~/Documents/ableton-project.mgmt/config.json",
   "ableton_app_path": "/Applications/Ableton Live 12 Suite.app",
@@ -79,17 +81,91 @@
     "bandcamp",
     "hypeddit"
   ],
+  "theme_presets": {
+    "high_contrast_dark": {
+      "label": "High-Contrast Dark",
+      "color_scheme": "dark",
+      "tokens": {
+        "--bg": "#10141b",
+        "--panel": "#181f2a",
+        "--raised": "#222b3a",
+        "--line": "#313d52",
+        "--line-strong": "#47566f",
+        "--ink": "#f8fafc",
+        "--soft": "#e2e8f0",
+        "--muted": "#b4c0d4",
+        "--accent": "#38bdf8",
+        "--ok": "#34d399",
+        "--warn": "#fbbf24",
+        "--danger": "#fb7185"
+      }
+    },
+    "daylight_light": {
+      "label": "Daylight Studio (Light)",
+      "color_scheme": "light",
+      "tokens": {
+        "--bg": "#eef2f7",
+        "--panel": "#ffffff",
+        "--raised": "#e2e8f0",
+        "--line": "#cbd5e1",
+        "--line-strong": "#94a3b8",
+        "--ink": "#0f172a",
+        "--soft": "#1e293b",
+        "--muted": "#475569",
+        "--accent": "#0284c7",
+        "--ok": "#059669",
+        "--warn": "#d97706",
+        "--danger": "#e11d48"
+      }
+    },
+    "warm_console": {
+      "label": "Warm Console (Amber)",
+      "color_scheme": "dark",
+      "tokens": {
+        "--bg": "#141210",
+        "--panel": "#1e1b18",
+        "--raised": "#2a2520",
+        "--line": "#3d352e",
+        "--line-strong": "#574d42",
+        "--ink": "#faf6f0",
+        "--soft": "#e7dfd3",
+        "--muted": "#bfb3a2",
+        "--accent": "#f59e0b",
+        "--ok": "#4ade80",
+        "--warn": "#fb923c",
+        "--danger": "#f87171"
+      }
+    },
+    "midnight_oled": {
+      "label": "Midnight Teal",
+      "color_scheme": "dark",
+      "tokens": {
+        "--bg": "#090b0f",
+        "--panel": "#12161f",
+        "--raised": "#1b212e",
+        "--line": "#283144",
+        "--line-strong": "#3b465e",
+        "--ink": "#f8fafc",
+        "--soft": "#dbe3f0",
+        "--muted": "#a6b3c9",
+        "--accent": "#2dd4bf",
+        "--ok": "#34d399",
+        "--warn": "#fbbf24",
+        "--danger": "#fb7185"
+      }
+    }
+  },
   "status_lifecycle": [
-    {"key": "spark", "label": "Spark", "color": "#18A0FB", "finder_tag": "Blue"},
-    {"key": "wip", "label": "WIP", "color": "#F7C948", "finder_tag": "Yellow"},
-    {"key": "needing vocals", "label": "Needing Vocals", "color": "#F7C948", "finder_tag": "Yellow"},
-    {"key": "feedback required", "label": "Feedback Required", "color": "#FF7A1A", "finder_tag": "Orange"},
-    {"key": "ready to send", "label": "Ready to Send", "color": "#4BE3A0", "finder_tag": "Green"},
-    {"key": "signed/unreleased", "label": "Signed / Unreleased", "color": "#7C5CFF", "finder_tag": "Purple"},
-    {"key": "signed/released", "label": "Signed / Released", "color": "#8A8F98", "finder_tag": "Gray"},
-    {"key": "archived", "label": "Archived", "color": "#636872", "finder_tag": "Gray"},
-    {"key": "dj_mix_hoe", "label": "DJ Mix - Primary", "color": "#FF2D55", "finder_tag": "Red"},
-    {"key": "dj_mix_other", "label": "DJ Mix - Guest", "color": "#FF2D55", "finder_tag": "Red"}
+    {"key": "spark", "label": "Spark", "color": "#38BDF8", "finder_tag": "Blue"},
+    {"key": "wip", "label": "WIP", "color": "#FBBF24", "finder_tag": "Yellow"},
+    {"key": "needing vocals", "label": "Needing Vocals", "color": "#FACC15", "finder_tag": "Yellow"},
+    {"key": "feedback required", "label": "Feedback Required", "color": "#FB923C", "finder_tag": "Orange"},
+    {"key": "ready to send", "label": "Ready to Send", "color": "#34D399", "finder_tag": "Green"},
+    {"key": "signed/unreleased", "label": "Signed / Unreleased", "color": "#A78BFA", "finder_tag": "Purple"},
+    {"key": "signed/released", "label": "Signed / Released", "color": "#94A3B8", "finder_tag": "Gray"},
+    {"key": "archived", "label": "Archived", "color": "#64748B", "finder_tag": "Gray"},
+    {"key": "dj_mix_hoe", "label": "DJ Mix - Primary", "color": "#FB7185", "finder_tag": "Red"},
+    {"key": "dj_mix_other", "label": "DJ Mix - Guest", "color": "#F43F5E", "finder_tag": "Red"}
   ],
   "camelot_map": {
     "ab minor": "1A", "g# minor": "1A", "b major": "1B", "cb major": "1B",

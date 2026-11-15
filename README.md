@@ -1,6 +1,6 @@
-# Studio Vault (`v0.1.0`)
+# Studio Vault (`v0.2.0`)
 
-**Version**: `0.1.0`  
+**Version**: `0.2.0`  
 **Bundle Identifier**: `com.studiovault.app`  
 **Platform**: macOS 13+ (Apple Silicon & Intel, Cocoa `WKWebView` + SQLite WAL + Vanilla ES Modules)
 
@@ -15,6 +15,7 @@
 - **Dual Persistence (`SQLite WAL` + `project.json` + Debounced Git)**: Fast `< 5 ms` board queries and waveform `BLOB` caching in `~/Library/Application Support/Studio Vault/studio_vault.db`, paired with atomic dual-writes to `<Song_Project>/project.json` (`notes[]`, `feedback_markers[]`, collaborators, Camelot key, BPM, album, label, links) and a `15s` debounced `GitSyncQueue` (flushed automatically on project switch, session close, or app quit).
 - **Multi-Root `kqueue` Watcher & Spotlight Discovery**: Monitors multiple studio folders via macOS kernel `kqueue` events (`NOTE_WRITE | NOTE_RENAME | NOTE_DELETE | NOTE_ATTRIB`) for atomic `Cmd+S` semantic `.als` auto-commits, coordinates safely with `com.antigravity.ableton-manager.watcher`, and discovers untracked `.als` projects via macOS Spotlight (`mdfind`) with per-folder `auto_track` or `prompt` rules.
 - **Splice-Style Git History, Semantic `.als` Diffs & Unsigned Demo Exporter**: Inspect commit timelines, run musical XML diffs between `.als` revisions, activate/pin multi-mix `.als` cuts, run repository health diagnostics, and APFS-clone unsigned WIP/Ready-to-Send bounces into a promo export folder.
+- **At-a-Glance "Latest Change" Spotlight & Customizable Appearance (`v0.2.0`)**: Pinned Latest Change banner in every track drawer (plus card/table previews) showing the newest `.als` musical delta, feedback marker, note, or bounce with one-click `View Diff →`, paired with `12px`–`22px` live UI font scaling (`⌘+`/`⌘-`/`⌘0`), High-Contrast Dark / Daylight Light / Warm Console / Midnight Teal presets, and custom UI + status color pickers.
 
 ---
 
@@ -51,6 +52,7 @@ Prints the token-authenticated loopback URL (`http://127.0.0.1:8770/?t=<SESSION_
 | `Z` | Undo last project status move |
 | `/` | Focus instant search bar |
 | `1` / `2` / `3` | Switch Workspace: `Board` / `Table` / `Open Feedback` |
+| `⌘+` / `⌘-` / `⌘0` | Increase, decrease, or reset UI font scale (`12px`–`22px`) |
 | `H` or `?` | Open Keyboard Shortcuts modal |
 | `Esc` | Close active popover, modal, or drawer |
 
@@ -105,3 +107,4 @@ NOTARY_PROFILE="<KEYCHAIN_NOTARY_PROFILE>" \
 - Executive roadmap: [PLAN.md](./PLAN.md)
 - Plan registry: [docs/plans/index.md](./docs/plans/index.md)
 - Initial architecture archive: [docs/plans/archive/01_initial_studio_vault_architecture.md](./docs/plans/archive/01_initial_studio_vault_architecture.md)
+- Readability, themes & latest-change archive (`v0.2.0`): [docs/plans/archive/02_readability_themes_and_latest_change.md](./docs/plans/archive/02_readability_themes_and_latest_change.md)

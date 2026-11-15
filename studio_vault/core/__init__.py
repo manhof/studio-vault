@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from studio_vault.core.activity_summary import (
+    DIRTY_GIT_NOTICE,
+    build_latest_change,
+    normalize_iso_timestamp,
+    summarize_row_last_change,
+)
 from studio_vault.core.bounce_indexer import AUDIO_EXTENSIONS, PCM_EXTENSIONS, BounceIndexer, normalize_track_key
 from studio_vault.core.demo_exporter import DemoExporter
 from studio_vault.core.doctor_service import DoctorService
@@ -15,6 +21,7 @@ from studio_vault.core.watcher_hub import WatcherHub
 __all__ = [
     "AUDIO_EXTENSIONS",
     "BounceIndexer",
+    "DIRTY_GIT_NOTICE",
     "DemoExporter",
     "DoctorService",
     "GitTimelineService",
@@ -24,6 +31,9 @@ __all__ = [
     "SkillBridge",
     "SpotlightDiscoveryService",
     "WatcherHub",
+    "build_latest_change",
     "ensure_git_identity",
+    "normalize_iso_timestamp",
     "normalize_track_key",
+    "summarize_row_last_change",
 ]

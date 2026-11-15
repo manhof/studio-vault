@@ -34,12 +34,14 @@ _CSS_IMPORT_RE = re.compile(r"""@import\s+url\(["']([^"']+)["']\)""")
 
 REQUIRED_DOM_IDS = {
     "btn-home",
+    "btn-appearance",
     "view-switcher",
     "player-bar",
     "wave-canvas",
     "wave-pins",
     "marker-popover",
     "project-drawer",
+    "proj-latest-change",
     "aux-drawer",
 }
 
@@ -168,7 +170,12 @@ def test_css_dark_studio_tokens_and_half_screen_overflow_rules() -> None:
         assert resolved.is_file(), f"Missing @import stylesheet in app.css: {rel_sheet}"
 
     combined_css = "\n".join(p.read_text(encoding="utf-8") for p in sorted(CSS_DIR.glob("*.css")))
-    for token_decl in ("--bg: #0e0f11", "--panel: #16181c", "--accent: #00d6b4"):
+    for token_decl in (
+        "--base-font-px: 16",
+        "--bg: #10141b",
+        "--panel: #181f2a",
+        "--accent: #38bdf8",
+    ):
         assert token_decl in combined_css.lower(), f"Missing Studio Vault :root token '{token_decl}'"
 
     for rule_snippet in (
@@ -184,6 +191,7 @@ def test_css_dark_studio_tokens_and_half_screen_overflow_rules() -> None:
 def _iter_repo_checked_files() -> list[Path]:
     roots = [
         REPO_ROOT / "studio_vault",
+        REPO_ROOT / "tests",
         REPO_ROOT / "packaging",
         REPO_ROOT / "docs",
         REPO_ROOT / "README.md",

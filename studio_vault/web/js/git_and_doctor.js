@@ -8,6 +8,9 @@ import { Bus } from "./bus.js";
 import { modal, toast } from "./toasts.js";
 import { playProjectBounce, promptImportBounce } from "./player.js";
 
+let inspectListenerBound = false;
+let activeInspectHandler = null;
+
 function fmtIsoShort(isoStr) {
   if (!isoStr) return "";
   const d = new Date(isoStr);
@@ -124,6 +127,29 @@ export function renderGitTab(container, detail) {
       diffHost.appendChild(el("p", { className: "empty-hint" }, `Diff unavailable: ${err.message}`));
     }
   };
+
+  activeInspectHandler = ({ projectId: targetId, commitHash, dirtyGit } = {}) => {
+    if (targetId && targetId !== projectId) return;
+    if (dirtyGit && !commitHash) {
+      oldSel.value = "HEAD";
+      newSel.value = "WORKTREE";
+    } else if (commitHash) {
+      const idx = commits.findIndex((c) => c.commit_hash === commitHash);
+      if (idx >= 0) {
+        newSel.value = commitHash;
+        oldSel.value = commits[idx + 1]?.commit_hash || "HEAD~1";
+      } else if (dirtyGit) {
+        oldSel.value = "HEAD";
+        newSel.value = "WORKTREE";
+      }
+    }
+    runDiff();
+    diffHost.scrollIntoView?.({ behavior: "smooth", block: "nearest" });
+  };
+  if (!inspectListenerBound) {
+    inspectListenerBound = true;
+    Bus.on("git:inspect-commit", (payload = {}) => activeInspectHandler?.(payload));
+  }
 
   const commitRows = commits.length
     ? commits.map((c) => el("div", { className: "timeline-item" }, [

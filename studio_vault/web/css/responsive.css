@@ -37,9 +37,9 @@ main,
   }
 
   .kanban-col {
-    flex: 0 0 248px;
-    min-width: 248px;
-    max-width: 248px;
+    flex: 0 0 clamp(244px, calc(260px * var(--ui-scale, 1)), 320px);
+    min-width: clamp(244px, calc(260px * var(--ui-scale, 1)), 320px);
+    max-width: clamp(244px, calc(260px * var(--ui-scale, 1)), 320px);
   }
 
   .player-bar {
@@ -60,7 +60,7 @@ main,
   }
 
   .brand-mark {
-    font-size: 12px;
+    font-size: var(--fs-xs);
     letter-spacing: 0.08em;
   }
 
@@ -115,7 +115,8 @@ main,
     border-left: none;
   }
 
-  .form-grid {
+  .form-grid,
+  .theme-preset-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 

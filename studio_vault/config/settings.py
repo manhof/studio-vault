@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import asdict, dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -12,6 +13,27 @@ from typing import Any
 from studio_vault.config.paths import bundle_dir, expand_path, sanitize_tilde
 
 logger = logging.getLogger("studio_vault.config")
+
+_HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+_VALID_THEME_PRESETS = frozenset(
+    {"high_contrast_dark", "daylight_light", "warm_console", "midnight_oled", "custom"}
+)
+_CUSTOM_COLOR_KEYS = frozenset(
+    {
+        "--bg",
+        "--panel",
+        "--raised",
+        "--line",
+        "--line-strong",
+        "--ink",
+        "--soft",
+        "--muted",
+        "--accent",
+        "--ok",
+        "--warn",
+        "--danger",
+    }
+)
 
 
 @lru_cache(maxsize=1)
@@ -37,6 +59,20 @@ def camelot_for_scale(scale_str: str | None) -> str | None:
     return None
 
 
+def _clean_hex_map(raw: Any, allowed_keys: set[str] | frozenset[str] | None = None) -> dict[str, str]:
+    if not isinstance(raw, dict):
+        return {}
+    cleaned: dict[str, str] = {}
+    for k, v in raw.items():
+        key = str(k).strip()
+        val = str(v or "").strip()
+        if allowed_keys is not None and key not in allowed_keys:
+            continue
+        if _HEX_COLOR_RE.match(val):
+            cleaned[key] = val.lower()
+    return cleaned
+
+
 @dataclass
 class AppSettings:
     """User-configurable settings stored portably with ~-sanitized paths."""
@@ -54,10 +90,14 @@ class AppSettings:
     scaffold_debounce_sec: float = 5.0
     watcher_enabled: bool = True
     spotlight_discovery_enabled: bool = True
-    spotlight_default_policy: str = "prompt"  # prompt | auto_track
+    spotlight_default_policy: str = "prompt"
     discovery_folder_rules: dict[str, str] = field(default_factory=dict)
     pause_on_marker_hotkey: bool = False
-    default_view_mode: str = "board"  # board | table | feedback
+    default_view_mode: str = "board"
+    base_font_px: int = 16
+    theme_preset: str = "high_contrast_dark"
+    custom_colors: dict[str, str] = field(default_factory=dict)
+    status_colors: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         raw = asdict(self)
@@ -65,7 +105,9 @@ class AppSettings:
         raw["demo_export_dir"] = sanitize_tilde(raw["demo_export_dir"])
         raw["watched_library_dirs"] = [sanitize_tilde(p) for p in raw["watched_library_dirs"] if p]
         raw["external_bounce_dirs"] = [sanitize_tilde(p) for p in raw["external_bounce_dirs"] if p]
-        raw["discovery_folder_rules"] = {sanitize_tilde(k): v for k, v in raw["discovery_folder_rules"].items()}
+        raw["discovery_folder_rules"] = {
+            sanitize_tilde(k): v for k, v in raw["discovery_folder_rules"].items()
+        }
         return raw
 
     @classmethod
@@ -75,6 +117,19 @@ class AppSettings:
         for key in merged:
             if key in payload and payload[key] is not None:
                 merged[key] = payload[key]
+        status_keys = {
+            str(item.get("key"))
+            for item in load_static_defaults().get("status_lifecycle", [])
+            if isinstance(item, dict) and item.get("key")
+        }
+        try:
+            font_px = max(12, min(22, int(round(float(merged.get("base_font_px", 16))))))
+        except (TypeError, ValueError):
+            font_px = 16
+        preset = str(merged.get("theme_preset", "high_contrast_dark")).strip()
+        if preset not in _VALID_THEME_PRESETS:
+            preset = "high_contrast_dark"
+
         return cls(
             ableton_skill_dir=sanitize_tilde(str(merged["ableton_skill_dir"])),
             ableton_app_path=str(merged["ableton_app_path"]),
@@ -105,6 +160,10 @@ class AppSettings:
                 if str(merged["default_view_mode"]) in ("board", "table", "feedback")
                 else "board"
             ),
+            base_font_px=font_px,
+            theme_preset=preset,
+            custom_colors=_clean_hex_map(merged.get("custom_colors"), _CUSTOM_COLOR_KEYS),
+            status_colors=_clean_hex_map(merged.get("status_colors"), status_keys or None),
         )
 
 
@@ -168,4 +227,6 @@ def build_seeded_settings() -> AppSettings:
         spotlight_discovery_enabled=bool(defs.get("spotlight_discovery_enabled", True)),
         spotlight_default_policy=str(defs.get("spotlight_default_policy", "prompt")),
         pause_on_marker_hotkey=bool(defs.get("pause_on_marker_hotkey", False)),
+        base_font_px=int(defs.get("base_font_px", 16)),
+        theme_preset=str(defs.get("theme_preset", "high_contrast_dark")),
     )
