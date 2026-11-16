@@ -13,6 +13,10 @@ from studio_vault.config.settings import camelot_for_scale, load_static_defaults
 from studio_vault.core.activity_summary import build_latest_change
 from studio_vault.core.bounce_indexer import AUDIO_EXTENSIONS
 from studio_vault.core.credit_normalizer import repair_library_credits, resolve_project_als_path
+from studio_vault.core.release_and_mixes import (
+    clean_library_release_dates, clear_project_date_field, discover_project_als_files,
+    is_signed_status, sanitize_release_date_for_status,
+)
 from studio_vault.platform import open_in_ableton_live
 from studio_vault.storage.json_sync import ProjectJsonSync
 from studio_vault.types import DemoCandidateDTO, ProjectCardSummary
@@ -42,9 +46,7 @@ def _sanitize_nested(value: Any) -> Any:
 def _coerce_str_list(raw: Any) -> list[str]:
     if isinstance(raw, str):
         return [item.strip() for item in raw.split(",") if item.strip()]
-    if isinstance(raw, (list, tuple)):
-        return [str(item).strip() for item in raw if str(item).strip()]
-    return []
+    return [str(item).strip() for item in raw if str(item).strip()] if isinstance(raw, (list, tuple)) else []
 
 
 def _clean_opt_str(val: Any) -> str | None:
@@ -116,7 +118,8 @@ class ProjectsApiMixin:
             raise KeyError(f"Project not found: {project_id}")
         self._active_project_id = project_id
 
-        card, versions = self._card_for_project(project_id), self.storage.list_als_versions(project_id)
+        card = self._card_for_project(project_id)
+        versions = discover_project_als_files(row, self.storage.list_als_versions(project_id))
         try:
             resolved_als = resolve_project_als_path(self.storage, project_id)
             als_name, active_als_tilde = resolved_als.name, sanitize_tilde(resolved_als)
@@ -124,6 +127,7 @@ class ProjectsApiMixin:
             als_name = str(row.get("als_file") or "").strip() or (versions[0].filename if versions else "")
             active_als_tilde = sanitize_tilde(Path(str(row["project_dir"])) / os.path.basename(als_name)) if als_name else ""
         rel_clean = _sanitize_nested(dict(row["release"]))
+        rel_clean["release_date"] = sanitize_release_date_for_status(row.get("status"), rel_clean.get("release_date"))
 
         project_meta: dict[str, Any] = {
             "project_id": str(row["project_id"]), "title": card.title,
@@ -134,7 +138,7 @@ class ProjectsApiMixin:
             "bpm": card.bpm, "scale": card.scale, "camelot": card.camelot,
             "genre": row.get("genre") or rel_clean.get("genre"), "bounce_date": row.get("bounce_date"),
             "als_file": row.get("als_file") or (als_name or None), "iteration": row.get("iteration"), "engine": row.get("engine"),
-            "pinned_files": list(row["pinned_files"]), "release": rel_clean,
+            "pinned_files": list(row["pinned_files"]), "pinned_mixes": list(card.pinned_mixes), "release": rel_clean,
             "mastering": _sanitize_nested(dict(row["mastering"])), "artwork": _sanitize_nested(dict(row["artwork"])),
             "history": _sanitize_nested(list(row["history"])),
             "health_status": str(row.get("health_status") or "unknown"), "dirty_git": bool(row["dirty_git"]),
@@ -174,29 +178,39 @@ class ProjectsApiMixin:
             self._settings.primary_artist = str(res["primary_artist"])
             self._settings = self.storage.save_settings(self._settings)
         if not dry_run and res["updated_count"]:
-            self.push_notice(  # type: ignore[attr-defined]
-                "ok", "Credits Synced", f"Normalized credits in {res['updated_count']} project.json file(s)."
-            )
+            self.push_notice("ok", "Credits Synced", f"Normalized credits in {res['updated_count']} project.json file(s).")  # type: ignore[attr-defined]
         return res
+
+    def api_clean_release_dates(self, dry_run: bool = False, clear_bootleg_dates: bool = True) -> dict[str, Any]:
+        res = clean_library_release_dates(self.storage, self.git_queue, dry_run=bool(dry_run), clear_bootleg_dates=bool(clear_bootleg_dates))
+        if not dry_run and res["updated_count"]:
+            self.push_notice("ok", "Release Dates Cleaned", f"Cleared {res['updated_count']} invalid release date(s).")  # type: ignore[attr-defined]
+        return res
+
+    def api_clear_release_date(self, project_id: str, field: str = "release_date", restore_value: str | None = None) -> dict[str, Any]:
+        res = clear_project_date_field(self.storage, self.git_queue, project_id, field=field, restore_value=restore_value)
+        return {**res, "card": self._card_for_project(project_id), "detail": self.api_get_project_detail(project_id)}
 
     def api_update_project_status(self, project_id: str, status: str, note: str | None = None) -> ProjectCardSummary:
         if (row := self.storage.get_project_row(project_id)) is None:
             raise KeyError(f"Project not found: {project_id}")
         norm_status = self.skill_bridge.normalize_status(status)
-        ProjectJsonSync.write_project_json(
-            self.storage, project_id,
-            mutator_fn=lambda d: d.__setitem__("status", norm_status),
-            status_note=note or f"Status -> {norm_status}",
-        )
+        had_rel = bool(not is_signed_status(norm_status) and isinstance(row.get("release"), dict) and row["release"].get("release_date"))
+
+        def _set_status(d: dict[str, Any]) -> None:
+            d["status"] = norm_status
+            if not is_signed_status(norm_status) and isinstance(d.get("release"), dict) and d["release"].get("release_date"):
+                d["release"] = {**d["release"], "release_date": None}
+
+        status_note = f"{note or f'Status -> {norm_status}'} (cleared unsigned release date)" if had_rel else (note or f"Status -> {norm_status}")
+        ProjectJsonSync.write_project_json(self.storage, project_id, mutator_fn=_set_status, status_note=status_note)
         self.skill_bridge.set_finder_tags(row["song_folder"], row["project_dir"], norm_status)
         self.git_queue.schedule(project_id, f"status -> {norm_status}")
         return self._card_for_project(project_id)
 
-    def api_update_project_metadata(
-        self, project_id: str, fields: dict[str, Any] | None = None, **extra: Any
-    ) -> dict[str, Any]:
+    def api_update_project_metadata(self, project_id: str, fields: dict[str, Any] | None = None, **extra: Any) -> dict[str, Any]:
         patch = {**extra, **(fields or {})}
-        if self.storage.get_project_row(project_id) is None:
+        if (row := self.storage.get_project_row(project_id)) is None:
             raise KeyError(f"Project not found: {project_id}")
 
         def _mutate(data: dict[str, Any]) -> None:
@@ -207,6 +221,8 @@ class ProjectsApiMixin:
                     data[k] = _clean_opt_str(patch[k])
             if "project_type" in patch and patch["project_type"]:
                 data["project_type"] = str(patch["project_type"]).strip().lower()
+            if "status" in patch and patch["status"]:
+                data["status"] = self.skill_bridge.normalize_status(str(patch["status"]))
             if "bpm" in patch:
                 data["bpm"] = str(patch["bpm"]).strip() if patch["bpm"] not in (None, "") else None
             if "scale" in patch:
@@ -218,6 +234,7 @@ class ProjectsApiMixin:
                 data["additional_collaborators"] = _coerce_str_list(patch.get("additional_collaborators", patch.get("collaborators")))
                 data.pop("collaborators", None)
 
+            eff_status = str(data.get("status") or row.get("status") or "spark")
             rel = dict(data["release"]) if isinstance(data.get("release"), dict) else {}
             if "genre" in patch:
                 rel["genre"] = data["genre"] = _clean_opt_str(patch["genre"])
@@ -229,9 +246,8 @@ class ProjectsApiMixin:
                     if rk in rel_in:
                         rel[rk] = _clean_opt_str(rel_in[rk])
                 if isinstance(rel_in.get("links"), dict):
-                    links = dict(rel.get("links") or {})
-                    links.update({str(lk): _clean_opt_str(lv) for lk, lv in rel_in["links"].items()})
-                    rel["links"] = links
+                    rel["links"] = {**dict(rel.get("links") or {}), **{str(lk): _clean_opt_str(lv) for lk, lv in rel_in["links"].items()}}
+            rel["release_date"] = sanitize_release_date_for_status(eff_status, rel.get("release_date"))
             data["release"] = rel
 
             if isinstance(patch.get("mastering"), dict):
@@ -271,9 +287,7 @@ class ProjectsApiMixin:
 
     def api_handle_dropped_paths(self, paths: list[str], active_project_id: str | None = None) -> dict[str, Any]:
         target_pid = active_project_id or self._active_project_id
-        imported_bounces: list[Any] = []
-        updated_artwork, tracked_projects, skipped = [], [], []
-
+        imported_bounces, updated_artwork, tracked_projects, skipped = [], [], [], []
         for raw in paths or []:
             if not raw or not str(raw).strip():
                 continue
@@ -306,7 +320,6 @@ class ProjectsApiMixin:
             except (OSError, ValueError, KeyError, RuntimeError) as exc:
                 logger.warning("Drop handling failed for %s: %s", tilde_p, exc)
                 skipped.append({"path": tilde_p, "reason": sanitize_tilde(str(exc))})
-
         return {
             "imported_bounces": imported_bounces, "updated_artwork": updated_artwork,
             "tracked_projects": tracked_projects, "skipped": skipped, "projects": self.storage.list_project_cards(),
@@ -317,7 +330,5 @@ class ProjectsApiMixin:
 
     def api_export_demos_run(self, project_ids: list[str] | None = None, dest_dir: str | None = None) -> dict[str, Any]:
         result = self.demo_exporter.export_demos(dest_dir=dest_dir, project_ids=project_ids)
-        self.push_notice(  # type: ignore[attr-defined]
-            "ok", "Demos Exported", f"Exported {result['exported_count']} demo(s) to {result['dest_dir_tilde']}."
-        )
+        self.push_notice("ok", "Demos Exported", f"Exported {result['exported_count']} demo(s) to {result['dest_dir_tilde']}.")  # type: ignore[attr-defined]
         return result

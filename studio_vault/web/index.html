@@ -17,7 +17,7 @@
 
     <div id="brand-lockup" class="brand-lockup" role="button" tabindex="0" title="Return to Studio Hub">
       <span class="brand-mark">STUDIO VAULT</span>
-      <span id="app-version" class="mono version-pill">v0.3.0</span>
+      <span id="app-version" class="mono version-pill">v0.4.0</span>
     </div>
 
     <nav id="view-switcher" class="mode-switch" aria-label="Workspace View" hidden>
@@ -75,7 +75,7 @@
           <article class="welcome-card">
             <div class="card-kicker mono">01 / PIPELINE</div>
             <h2 class="welcome-card-title">Studio Pipeline</h2>
-            <p id="hub-pipeline-summary" class="welcome-card-copy">Inspect every Ableton session by status, Camelot key, BPM, mix iteration, and open feedback markers.</p>
+            <p id="hub-pipeline-summary" class="welcome-card-copy">Inspect every Ableton session by status, Camelot key, BPM, pinned mix cuts, and open feedback markers.</p>
             <div class="welcome-card-actions">
               <button id="btn-enter-board" class="primary-btn" type="button">Open Status Board</button>
               <button id="btn-enter-table" class="ghost-btn" type="button">Table View</button>
@@ -176,6 +176,7 @@
         <button id="btn-reveal-finder" class="ghost-btn small-btn" type="button">Finder</button>
         <button id="btn-commit-dirty" class="primary-btn small-btn" type="button" hidden>Commit Pending</button>
       </div>
+      <div id="proj-pinned-mixes" class="drawer-pinned-mixes" hidden></div>
       <div id="proj-latest-change" class="latest-change-banner" hidden></div>
       <div id="proj-drawer-tabs" class="mode-switch drawer-tabs" role="tablist">
         <button class="mode-btn active" type="button" data-tab="feedback" role="tab">Feedback</button>

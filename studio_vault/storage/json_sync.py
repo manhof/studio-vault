@@ -23,6 +23,7 @@ logger = logging.getLogger("studio_vault.storage.sync")
 
 def _extract_versions_list(data: dict[str, Any], active_als: str | None) -> list[dict[str, Any]]:
     raw_versions = data.get("versions")
+    pinned_set = {str(x).strip() for x in (data.get("pinned_files") or []) if x and str(x).strip()}
     versions: list[dict[str, Any]] = []
     if isinstance(raw_versions, dict):
         for fname, info in raw_versions.items():
@@ -34,18 +35,22 @@ def _extract_versions_list(data: dict[str, Any], active_als: str | None) -> list
                 "bpm": meta.get("bpm", data.get("bpm")),
                 "scale": meta.get("scale", data.get("scale")),
                 "is_active": str(fname) == str(active_als or ""),
-                "is_pinned": bool(meta.get("pinned", meta.get("is_pinned", False))),
+                "is_pinned": bool(str(fname) in pinned_set or meta.get("pinned", meta.get("is_pinned", False))),
                 "previous_iterations": list(meta.get("previous_iterations") or []),
                 "last_modified": meta.get("last_modified"),
             })
     elif isinstance(raw_versions, list):
-        versions = [dict(it) for it in raw_versions if isinstance(it, dict) and it.get("filename")]
+        for it in raw_versions:
+            if isinstance(it, dict) and it.get("filename"):
+                item = dict(it)
+                item["is_pinned"] = bool(str(item["filename"]) in pinned_set or item.get("is_pinned", item.get("pinned", False)))
+                versions.append(item)
 
     if not versions and active_als:
         versions.append({
             "filename": str(active_als), "mix_type": "Main / Original Mix",
             "iteration": data.get("iteration"), "bpm": data.get("bpm"), "scale": data.get("scale"),
-            "is_active": True, "is_pinned": False, "previous_iterations": [],
+            "is_active": True, "is_pinned": str(active_als) in pinned_set, "previous_iterations": [],
             "last_modified": data.get("updated_at"),
         })
     return versions

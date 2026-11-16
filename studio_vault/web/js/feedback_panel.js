@@ -251,14 +251,14 @@ export function renderFeedbackTab(container, detail) {
         type: "checkbox", checked: Boolean(n.resolved),
         onChange: async () => { await api("note_save", { project_id: projectId, content: n.content, category: n.category, pinned: n.pinned, resolved: !n.resolved, note_id: n.note_id }); Bus.emit("project:refresh", { projectId }); },
       }),
-      n.pinned ? el("span", { className: "chip chip-warn" }, "Pinned") : null,
+      n.pinned ? el("span", { className: "chip chip-warn" }, "Top Note") : null,
       el("span", { className: "chip" }, n.category || "general"),
       el("span", { className: "checklist-text" }, n.content),
       el("div", { className: "row-actions" }, [
         el("button", {
           type: "button", className: "ghost-btn small-btn",
           onClick: async () => { await api("note_save", { project_id: projectId, content: n.content, category: n.category, pinned: !n.pinned, resolved: n.resolved, note_id: n.note_id }); Bus.emit("project:refresh", { projectId }); },
-        }, n.pinned ? "Unpin" : "Pin"),
+        }, n.pinned ? "Unstick" : "Top"),
         el("button", {
           type: "button", className: "ghost-btn small-btn",
           onClick: async () => {
@@ -293,7 +293,7 @@ export function renderFeedbackTab(container, detail) {
       el("form", { className: "form-stack", onSubmit: submitNote }, [
         nContentIn,
         el("div", { className: "inline-form" }, [
-          nCatSel, el("label", { className: "checkbox-inline" }, [nPinChk, "Pin to top"]),
+          nCatSel, el("label", { className: "checkbox-inline" }, [nPinChk, "Keep at top"]),
           el("button", { type: "submit", className: "primary-btn small-btn" }, "Add Note"),
         ]),
       ]),

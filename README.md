@@ -1,6 +1,6 @@
-# Studio Vault (`v0.3.0`)
+# Studio Vault (`v0.4.0`)
 
-**Version**: `0.3.0`  
+**Version**: `0.4.0`  
 **Bundle Identifier**: `com.studiovault.app`  
 **Platform**: macOS 13+ (Apple Silicon & Intel, Cocoa `WKWebView` + SQLite WAL + Vanilla ES Modules)
 
@@ -17,6 +17,7 @@
 - **Splice-Style Git History, Semantic `.als` Diffs & Unsigned Demo Exporter**: Inspect commit timelines, run musical XML diffs between `.als` revisions, activate/pin multi-mix `.als` cuts, run repository health diagnostics, and APFS-clone unsigned WIP/Ready-to-Send bounces into a promo export folder.
 - **At-a-Glance "Latest Change" Spotlight & Customizable Appearance (`v0.2.0`)**: Pinned Latest Change banner in every track drawer (plus card/table previews) showing the newest `.als` musical delta, feedback marker, note, or bounce with one-click `View Diff →`, paired with `12px`–`22px` live UI font scaling (`⌘+`/`⌘-`/`⌘0`), High-Contrast Dark / Daylight Light / Warm Console / Midnight Teal presets, and custom UI + status color pickers.
 - **Multi-Select Filters, Credit Normalization & Direct `.als` Launch (`v0.3.0`)**: Multi-select checkbox popovers for **Statuses**, **Types**, and **Collaborators** (`Any` / `All` / `Solo` + live cross-counts + removable filter pills + filtered Kanban columns), deterministic credit normalization (`primary_artist` role resolution, BPM/key sketch cleanup, compound co-producer splitting, and optional 1-click `project.json` sync), and direct 1-click **`.als` / `Open .als`** launch buttons on Kanban cards, Studio Table rows, and Open Feedback items.
+- **Signed-Only Release Dates, Sortable Release Column & Pinned Multi-Mix Launcher (`v0.4.0`)**: Enforces release dates exclusively on signed tracks (`signed/unreleased`, `signed/released`), blocks online catalog release-date pollution on unsigned or bootleg/edit tracks, adds 1-click date clear + undo and batch library cleanup, replaces legacy `Version` with a sortable **`Release Date`** Studio Table column, and discovers all project-folder `.als` mixes with non-destructive multi-mix pinning + a **Mix Launcher** popover (`▶ .als · N ▾`) on a single track card.
 
 ---
 
@@ -110,3 +111,4 @@ NOTARY_PROFILE="<KEYCHAIN_NOTARY_PROFILE>" \
 - Initial architecture archive: [docs/plans/archive/01_initial_studio_vault_architecture.md](./docs/plans/archive/01_initial_studio_vault_architecture.md)
 - Readability, themes & latest-change archive (`v0.2.0`): [docs/plans/archive/02_readability_themes_and_latest_change.md](./docs/plans/archive/02_readability_themes_and_latest_change.md)
 - Multi-select filters, credit engine & direct `.als` launch archive (`v0.3.0`): [docs/plans/archive/03_multiselect_credits_and_als_launch.md](./docs/plans/archive/03_multiselect_credits_and_als_launch.md)
+- Signed-only release dates, sortable release column & pinned mixes archive (`v0.4.0`): [docs/plans/archive/04_release_dates_and_pinned_mixes.md](./docs/plans/archive/04_release_dates_and_pinned_mixes.md)

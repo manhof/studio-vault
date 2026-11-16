@@ -5,8 +5,9 @@
 
 import { api, el, fmtBytes } from "./api.js";
 import { Bus } from "./bus.js";
+import { renderMaintenanceActions } from "./library_maintenance.js";
 import { S } from "./state.js";
-import { modal, toast } from "./toasts.js";
+import { toast } from "./toasts.js";
 
 async function copyClipboard(text) {
   if (navigator.clipboard?.writeText) {
@@ -183,41 +184,6 @@ export async function renderSettingsDrawer(container) {
     el("button", { type: "submit", className: "primary-btn small-btn" }, "Save Preferences"),
   ]);
 
-  const syncCreditsBtn = el("button", {
-    type: "button", className: "ghost-btn small-btn",
-    onClick: async () => {
-      try {
-        const preview = await api("repair_library_credits", { dry_run: true });
-        if (!preview.updated_count) {
-          toast("All project.json files already match normalized artist & collaborator credits.", { kind: "ok" });
-          return;
-        }
-        const sampleRows = (preview.sample_changes || []).slice(0, 12).map((ch) =>
-          el("div", { className: "card-subtle form-stack" }, [
-            el("strong", {}, ch.title_before !== ch.title_after ? `${ch.title_before || "Untitled"} → ${ch.title_after}` : (ch.title_after || ch.project_id)),
-            el("div", { className: "muted-meta mono" }, [
-              `Artist: ${ch.artist_before || "—"} → ${ch.artist_after || "—"}`,
-              ch.collaborators_after?.length ? ` · w/ ${ch.collaborators_after.join(", ")}` : "",
-              ch.remixer_after ? ` · Remixer: ${ch.remixer_after}` : "",
-            ].join("")),
-          ])
-        );
-        const ok = await modal({
-          title: "Normalize project.json Credits",
-          body: el("div", { className: "form-stack" }, [
-            el("p", { className: "modal-copy" }, `${preview.updated_count} of ${preview.total_projects} project.json file(s) have missing/BPM/compound credits ready to normalize for ${preview.primary_artist || "Primary Artist"}.`),
-            el("div", { className: "form-stack", style: { maxHeight: "260px", overflowY: "auto" } }, sampleRows),
-          ]),
-          buttons: [{ label: "Cancel", value: false }, { label: "Write to project.json", value: true, primary: true }],
-        });
-        if (!ok) return;
-        const res = await api("repair_library_credits", { dry_run: false });
-        toast(`Normalized credits written to ${res.updated_count} project.json file(s)`, { kind: "ok" });
-        Bus.emit("projects:reload");
-      } catch (err) { toast(err.message, { kind: "error" }); }
-    },
-  }, "Preview & Sync Normalized Credits to project.json");
-
   const dbHost = el("div", {});
   renderDbCard(dbHost, dbStats);
 
@@ -280,7 +246,7 @@ export async function renderSettingsDrawer(container) {
     el("section", { className: "panel-section" }, [
       el("h3", {}, "Studio & Git Preferences"),
       savePrefsForm,
-      syncCreditsBtn,
+      renderMaintenanceActions(),
     ]),
     el("section", { className: "panel-section" }, [
       el("div", { className: "section-header" }, [el("h3", {}, "Database Diagnostics"), vacuumBtn]),

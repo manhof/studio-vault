@@ -26,6 +26,13 @@ class AppNotice:
 
 
 @dataclass(frozen=True)
+class PinnedMixDTO:
+    filename: str
+    mix_type: str
+    is_active: bool = False
+
+
+@dataclass(frozen=True)
 class ProjectCardSummary:
     project_id: str
     title: str
@@ -62,6 +69,7 @@ class ProjectCardSummary:
     last_change_at: str = ""
     user_role: str = "artist"
     collaborator_pool: tuple[str, ...] = field(default_factory=tuple)
+    pinned_mixes: tuple[PinnedMixDTO, ...] = field(default_factory=tuple)
 
 
 @dataclass(frozen=True)

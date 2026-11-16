@@ -1,5 +1,44 @@
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
+  "signed_statuses": [
+    "signed/unreleased",
+    "signed/released"
+  ],
+  "no_catalog_date_types": [
+    "bootleg",
+    "edit"
+  ],
+  "mix_cut_options": [
+    "Main / Original Mix",
+    "Extended Mix",
+    "Radio Edit",
+    "Instrumental Mix",
+    "Dub Mix",
+    "Club Mix",
+    "Acapella Mix",
+    "Stems Session",
+    "Pre-Master",
+    "Self-Master",
+    "Remix"
+  ],
+  "mix_classification": {
+    "extended": "Extended Mix",
+    "10min": "Extended Mix",
+    "radio": "Radio Edit",
+    "instrumental": "Instrumental Mix",
+    "inst": "Instrumental Mix",
+    "dub": "Dub Mix",
+    "club": "Club Mix",
+    "acapella": "Acapella Mix",
+    "stems": "Stems Session",
+    "premaster": "Pre-Master",
+    "pre-master": "Pre-Master",
+    "pre master": "Pre-Master",
+    "selfmaster": "Self-Master",
+    "self-master": "Self-Master",
+    "self master": "Self-Master",
+    "remix": "Remix"
+  },
   "primary_artist": "",
   "primary_artist_aliases": [],
   "base_font_px": 16,

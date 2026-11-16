@@ -14,6 +14,7 @@ from typing import Any
 
 from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.config.settings import load_static_defaults
+from studio_vault.core.release_and_mixes import should_allow_lookup_release_date
 from studio_vault.core.skill_bridge import SkillBridge
 from studio_vault.storage.json_sync import ProjectJsonSync
 
@@ -100,6 +101,12 @@ class LookupService:
             raw_res["label"] = self._skill_bridge.normalize_label(str(raw_res["label"]))
         sanitized = _sanitize_lookup_payload(raw_res)
 
+        allow_date, skip_reason = should_allow_lookup_release_date(row.get("status"), row.get("project_type"))
+        if not allow_date and sanitized.get("release_date"):
+            sanitized["catalog_release_date"] = sanitized["release_date"]
+            sanitized["release_date"] = None
+            sanitized["release_date_skipped_reason"] = skip_reason
+
         if apply and sanitized.get("found"):
             artwork_rel: str | None = None
             art_url = sanitized.get("artwork_url")
@@ -114,6 +121,8 @@ class LookupService:
                 if not isinstance(rel, dict):
                     rel = {}
                 for field_name in ("label", "release_date", "catalog_number", "isrc", "upc", "album"):
+                    if field_name == "release_date" and not allow_date:
+                        continue
                     if sanitized.get(field_name) and not rel.get(field_name):
                         rel[field_name] = sanitized[field_name]
                 links = rel.get("links")

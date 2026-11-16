@@ -208,3 +208,63 @@
 @media (max-width: 700px) {
   .ms-trigger { min-width: 104px; max-width: 175px; padding: 5px 8px; }
 }
+
+/* Floating .als Pinned Mix Launcher Popover & Inline Table Date Clear */
+.mix-launcher-popover {
+  position: fixed;
+  z-index: 120;
+  min-width: 240px;
+  max-width: min(340px, calc(100vw - 16px));
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  box-shadow: 0 16px 40px color-mix(in srgb, #000 48%, transparent);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.mix-pop-head {
+  padding: 7px 11px;
+  background: var(--raised);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.mix-pop-item {
+  width: 100%;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 65%, transparent);
+  padding: 8px 11px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.mix-pop-item:last-child { border-bottom: none; }
+.mix-pop-item:hover, .mix-pop-item:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--accent) 14%, var(--raised));
+}
+.mix-pop-item-top { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--fs-s); }
+.mix-pop-file { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.table-date-cell { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.inline-clear-x {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; padding: 0; border-radius: 999px; border: 1px solid transparent;
+  background: transparent; color: var(--muted); font-size: var(--fs-s); line-height: 1; cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+.inline-clear-x:hover {
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 15%, var(--bg));
+  border-color: color-mix(in srgb, var(--danger) 42%, var(--line-strong));
+}

@@ -7,9 +7,10 @@ import { changeProjectStatus, initBoard, renderWorkspaceView } from "./board.js"
 import { Bus } from "./bus.js";
 import { initFeedbackPanel, openQuickMarkerPopover, renderFeedbackTab } from "./feedback_panel.js";
 import { applyFilters, initFilters, renderFilterBar } from "./filters.js";
-import { renderGitTab, renderMixesTab } from "./git_and_doctor.js";
+import { renderGitTab } from "./git_and_doctor.js";
 import { initKeyboard, openShortcutsModal } from "./keyboard.js";
 import { renderMetadataTab } from "./metadata_editor.js";
+import { closeMixLauncherPopover, openAlsOrMixPicker, renderDrawerPinnedMixes, renderMixesTab } from "./mix_launcher.js";
 import { initPlayer, playProjectBounce, seekRelative, togglePlayPause } from "./player.js";
 import { renderSettingsDrawer } from "./settings_and_logs.js";
 import { S } from "./state.js";
@@ -37,8 +38,7 @@ function fmtRelativeTime(isoStr) {
 function upsertProjectCard(card) {
   if (!card?.project_id) return;
   const idx = S.projects.findIndex((p) => p.project_id === card.project_id);
-  if (idx >= 0) S.projects[idx] = card;
-  else S.projects.unshift(card);
+  if (idx >= 0) S.projects[idx] = card; else S.projects.unshift(card);
 }
 
 function updateFooter() {
@@ -54,7 +54,7 @@ function updateFooter() {
 }
 
 function updateTopbarAndHub() {
-  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.3.0"}`;
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.4.0"}`;
   const running = Boolean(S.watcher?.running);
   $("watcher-dot")?.classList.toggle("connected", running);
   if ($("watcher-label")) $("watcher-label").textContent = running ? "Watcher Live" : "Watcher Off";
@@ -107,6 +107,7 @@ export function switchScreen(screen, viewMode = null) {
 }
 
 export function closeAllDrawers() {
+  closeMixLauncherPopover();
   S.activeDrawer = null;
   for (const id of ["project-drawer", "aux-drawer", "drawer-backdrop"]) $(id)?.setAttribute("hidden", "");
 }
@@ -125,13 +126,10 @@ function renderLatestChangeBanner(detail) {
   banner.hidden = false;
   banner.innerHTML = "";
   const canDiff = Boolean((detail.commits && detail.commits.length > 0) || lc.last_als_commit || detail.dirty_git);
-  const diffBtn = canDiff ? el("button", {
-    type: "button", className: "ghost-btn small-btn",
-    onClick: () => {
-      switchProjectTab("git");
-      Bus.emit("git:inspect-commit", { projectId: detail.project_id, commitHash: lc.last_als_commit || detail.commits?.[0]?.commit_hash || null, dirtyGit: Boolean(detail.dirty_git) });
-    },
-  }, "View Diff →") : null;
+  const diffBtn = canDiff ? el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => {
+    switchProjectTab("git");
+    Bus.emit("git:inspect-commit", { projectId: detail.project_id, commitHash: lc.last_als_commit || detail.commits?.[0]?.commit_hash || null, dirtyGit: Boolean(detail.dirty_git) });
+  } }, "View Diff →") : null;
   const relTs = fmtRelativeTime(lc.timestamp), alsTs = fmtRelativeTime(lc.last_als_timestamp);
   banner.appendChild(el("div", { className: "latest-change-head" }, [
     el("div", { className: "latest-change-meta" }, [el("span", { className: "chip chip-accent" }, KIND_LABELS[lc.kind] || "Latest Change"), relTs ? el("span", { className: "mono" }, relTs) : null]),
@@ -146,12 +144,14 @@ function renderLatestChangeBanner(detail) {
 
 function renderProjectDrawerContents(detail, { skipFocusedMetadata = false } = {}) {
   if ($("proj-drawer-title")) $("proj-drawer-title").textContent = detail.title || "Untitled";
+  if ($("btn-open-ableton")) $("btn-open-ableton").textContent = detail.pinned_mixes?.length >= 2 ? `Open .als (${detail.pinned_mixes.length}) ▾` : "Open .als";
   const statusSel = $("proj-drawer-status-select");
   if (statusSel) {
     statusSel.innerHTML = "";
     for (const st of S.staticDefaults?.status_lifecycle || []) statusSel.appendChild(el("option", { value: st.key, selected: detail.status === st.key }, st.label));
   }
   if ($("btn-commit-dirty")) $("btn-commit-dirty").hidden = !detail.dirty_git;
+  renderDrawerPinnedMixes($("proj-pinned-mixes"), detail);
   renderLatestChangeBanner(detail);
   renderFeedbackTab($("tab-feedback"), detail);
   const metaHost = $("tab-metadata");
@@ -184,10 +184,8 @@ export function openAuxDrawer(kind) {
   body.innerHTML = "";
   const titles = { watcher: "Folder Watcher & Untracked Inbox", demos: "Export Unsigned Demos (APFS)", appearance: "Appearance, Font Scale & Theme", settings: "Studio Settings & Diagnostics" };
   if ($("aux-drawer-title")) $("aux-drawer-title").textContent = titles[kind] || "Studio Vault";
-  if (kind === "watcher") renderWatcherDrawer(body);
-  else if (kind === "demos") renderDemosDrawer(body);
-  else if (kind === "appearance") renderAppearanceDrawer(body);
-  else if (kind === "settings") renderSettingsDrawer(body);
+  const renderers = { watcher: renderWatcherDrawer, demos: renderDemosDrawer, appearance: renderAppearanceDrawer, settings: renderSettingsDrawer };
+  renderers[kind]?.(body);
 }
 
 async function refreshProjectAndBoard(payload = {}) {
@@ -294,7 +292,7 @@ function bindShellEvents() {
   });
   for (const id of ["drawer-backdrop", "btn-close-project-drawer", "btn-close-aux-drawer"]) $(id)?.addEventListener("click", closeAllDrawers);
   $("proj-drawer-status-select")?.addEventListener("change", (ev) => { if (S.activeProjectId) changeProjectStatus(S.activeProjectId, ev.target.value); });
-  $("btn-open-ableton")?.addEventListener("click", () => { if (S.activeProjectId) api("open_project_als", { project_id: S.activeProjectId }).then((r) => toast(`Opening ${r.als_file || "session"} in Ableton Live...`, { kind: "ok" })).catch((e) => toast(e.message, { kind: "error" })); });
+  $("btn-open-ableton")?.addEventListener("click", (ev) => { if (S.activeProjectId) openAlsOrMixPicker(ev, { projectId: S.activeProjectId, pinnedMixes: S.activeDetail?.pinned_mixes || S.activeDetail?.card?.pinned_mixes || [], activeAls: S.activeDetail?.als_file || "" }); });
   $("btn-reveal-finder")?.addEventListener("click", () => { const t = S.activeDetail?.song_folder_tilde || S.activeDetail?.project_dir_tilde; if (t) api("reveal_in_finder", { target_path: t }).catch((e) => toast(e.message, { kind: "error" })); });
   $("btn-commit-dirty")?.addEventListener("click", async () => {
     if (!S.activeProjectId) return;

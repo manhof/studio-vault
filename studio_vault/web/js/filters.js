@@ -4,6 +4,7 @@
 
 import { el } from "./api.js";
 import { Bus } from "./bus.js";
+import { closeMixLauncherPopover } from "./mix_launcher.js";
 import { closeOpenMultiSelect, createMultiSelectDropdown } from "./multiselect.js";
 import { S, statusMeta } from "./state.js";
 
@@ -47,7 +48,7 @@ function matchesSearchAndFeedback(p, q, onlyOpenFeedback) {
   const hay = [
     p.title, p.artist, ...(p.featured_artists || []), ...(p.collaborators || []),
     ...projectCollabPool(p), p.remixer, p.project_type, p.album, p.label,
-    p.genre, p.scale, p.camelot, p.iteration, p.last_change_summary, p.bpm ? String(p.bpm) : "",
+    p.genre, p.scale, p.camelot, p.release_date, p.last_change_summary, p.bpm ? String(p.bpm) : "",
   ].filter(Boolean).join(" ").toLowerCase();
   return hay.includes(q);
 }
@@ -79,6 +80,14 @@ export function applyFilters() {
       case "bpm_asc": return (Number(a.bpm) || 999) - (Number(b.bpm) || 999);
       case "bpm_desc": return (Number(b.bpm) || 0) - (Number(a.bpm) || 0);
       case "feedback_desc": return (Number(b.open_feedback_count) || 0) - (Number(a.open_feedback_count) || 0);
+      case "release_date_desc":
+      case "release_date_asc": {
+        const da = String(a.release_date || "").trim(), db = String(b.release_date || "").trim();
+        if (!da && !db) return String(b.updated_at || "").localeCompare(String(a.updated_at || ""));
+        if (!da) return 1;
+        if (!db) return -1;
+        return f.sortBy === "release_date_asc" ? da.localeCompare(db) : db.localeCompare(da);
+      }
       case "last_change_desc": return String(b.last_change_at || b.updated_at || "").localeCompare(String(a.last_change_at || a.updated_at || ""));
       case "updated_desc":
       default: return String(b.updated_at || "").localeCompare(String(a.updated_at || ""));
@@ -102,6 +111,7 @@ function emitChange() {
 
 export function resetFilters() {
   closeOpenMultiSelect();
+  closeMixLauncherPopover();
   Object.assign(S.filters, {
     search: "", statuses: [], projectTypes: [], collaborators: [],
     collabMode: "any", onlyOpenFeedback: false, sortBy: "updated_desc",
@@ -265,6 +275,7 @@ export function renderFilterBar() {
     }, [
       el("option", { value: "updated_desc" }, "Sort: Recently Updated"),
       el("option", { value: "last_change_desc" }, "Sort: Latest Change"),
+      el("option", { value: "release_date_desc" }, "Sort: Release Date"),
       el("option", { value: "title_asc" }, "Sort: Title A → Z"),
       el("option", { value: "bpm_asc" }, "Sort: BPM Low → High"),
       el("option", { value: "bpm_desc" }, "Sort: BPM High → Low"),

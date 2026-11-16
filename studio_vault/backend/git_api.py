@@ -7,6 +7,11 @@ import subprocess
 from typing import TYPE_CHECKING, Any
 
 from studio_vault.config.paths import sanitize_tilde
+from studio_vault.core.release_and_mixes import (
+    build_pinned_mixes_for_row,
+    discover_project_als_files,
+    toggle_project_als_pin,
+)
 from studio_vault.storage.json_sync import ProjectJsonSync
 from studio_vault.types import GitCommitDTO
 
@@ -98,29 +103,32 @@ class GitApiMixin:
         )
         active = str(res.get("active_als") or filename)
         self.git_queue.schedule(project_id, f"active .als -> {active}")
+        updated_row = self._require_project_row(project_id)
+        db_vers = self.storage.list_als_versions(project_id)
         return {
             "ok": True,
             "active_als": active,
             "meta_path_tilde": sanitize_tilde(res.get("meta_path")),
-            "versions": self.storage.list_als_versions(project_id),
+            "versions": discover_project_als_files(updated_row, db_vers),
+            "pinned_mixes": build_pinned_mixes_for_row(updated_row, db_vers),
         }
 
     def api_git_pin_als(
-        self, project_id: str, filename: str, pinned: bool = True
+        self,
+        project_id: str,
+        filename: str,
+        pinned: bool = True,
+        mix_type: str | None = None,
     ) -> dict[str, Any]:
-        row = self._require_project_row(project_id)
-        res = self.skill_bridge.pin_als(row["project_dir"], filename, bool(pinned))
-        ProjectJsonSync.ingest_project_json(
-            self.storage, row["song_folder"], row["project_dir"], row.get("git_dir"), force=True
+        res = toggle_project_als_pin(
+            self.storage, self.git_queue, project_id, filename, pinned=bool(pinned), mix_type=mix_type
         )
-        verb = "pinned" if pinned else "unpinned"
-        self.git_queue.schedule(project_id, f"{verb} {res.get('filename') or filename}")
+        updated_row = self._require_project_row(project_id)
+        db_vers = self.storage.list_als_versions(project_id)
         return {
-            "ok": True,
-            "filename": res.get("filename") or filename,
-            "pinned": bool(pinned),
-            "pinned_files": list(res.get("pinned_files") or []),
-            "versions": self.storage.list_als_versions(project_id),
+            **res,
+            "versions": discover_project_als_files(updated_row, db_vers),
+            "pinned_mixes": build_pinned_mixes_for_row(updated_row, db_vers),
         }
 
     def api_git_restore_version(
@@ -138,9 +146,10 @@ class GitApiMixin:
             f"Restored {res.get('als_file')} from {commit_hash[:7]}.",
             project_id=project_id,
         )
+        updated_row = self._require_project_row(project_id)
         return {
             **res,
-            "versions": self.storage.list_als_versions(project_id),
+            "versions": discover_project_als_files(updated_row, self.storage.list_als_versions(project_id)),
             "commits": self.git_timeline.list_commits(project_id, limit=30),
         }
 

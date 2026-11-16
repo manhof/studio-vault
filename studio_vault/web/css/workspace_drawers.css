@@ -48,6 +48,28 @@
 .drawer-tabs { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .drawer-tabs > button { text-align: center; padding: 5px 6px; }
 
+/* Track Drawer Pinned Mixes Quick-Launch Strip */
+.drawer-pinned-mixes {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  padding: 7px 10px; background: var(--bg); border: 1px solid var(--line-strong); border-radius: 9px;
+}
+.pinned-strip-label { font-size: var(--fs-xs); font-weight: 700; letter-spacing: 0.06em; color: var(--accent); margin-right: 2px; }
+.pinned-mix-pill {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px 4px 2px 8px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--raised));
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--line-strong)); border-radius: 999px;
+}
+.pinned-mix-open {
+  background: none; border: none; padding: 1px 4px; display: inline-flex; align-items: center; gap: 6px;
+  font-size: var(--fs-xs); font-weight: 600; color: var(--ink); cursor: pointer;
+}
+.pinned-mix-open:hover { color: var(--accent); }
+.pinned-mix-unpin {
+  background: none; border: none; padding: 0 4px; border-radius: 999px;
+  font-size: var(--fs-s); line-height: 1; color: var(--muted); cursor: pointer;
+}
+.pinned-mix-unpin:hover { color: var(--danger); background: color-mix(in srgb, var(--danger) 16%, transparent); }
+
 /* Pinned Latest Change Spotlight Banner */
 .latest-change-banner {
   background: var(--bg);
@@ -137,6 +159,9 @@
 .form-field, .form-group, .form-stack { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .form-field.full, .form-group.full, .span-2 { grid-column: 1 / -1; }
 .field-label, .form-grid label, .grid-2 label { font-size: var(--fs-xs); font-weight: 600; color: var(--muted); }
+.field-caption { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.date-input-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.date-input-row > input[type="date"] { flex: 1 1 auto; min-width: 0; }
 
 .inline-form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .inline-form > .text-input, .inline-form > .set-input { flex: 1 1 140px; min-width: 110px; }

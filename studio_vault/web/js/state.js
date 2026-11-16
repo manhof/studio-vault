@@ -3,7 +3,7 @@
  */
 
 export const S = {
-  version: "0.3.0",
+  version: "0.4.0",
   appName: "Studio Vault",
   screen: "hub", // "hub" | "workspace"
   viewMode: "board", // "board" | "table" | "feedback"
@@ -13,6 +13,9 @@ export const S = {
   settings: {},
   staticDefaults: {
     status_lifecycle: [],
+    signed_statuses: ["signed/unreleased", "signed/released"],
+    no_catalog_date_types: ["bootleg", "edit"],
+    mix_cut_options: [],
     project_types: [],
     master_types: [],
     note_categories: [],
