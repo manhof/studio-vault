@@ -5,6 +5,7 @@
 
 import { api, el } from "./api.js";
 import { Bus } from "./bus.js";
+import { openBatchReleaseLookupModal } from "./release_lookup_ui.js";
 import { modal, toast } from "./toasts.js";
 
 function extractCleanupItems(res) {
@@ -111,7 +112,7 @@ async function openCleanReleaseDatesModal() {
 }
 
 export function renderMaintenanceActions() {
-  return el("div", { className: "inline-form" }, [
+  return el("div", { className: "row-actions", style: { marginLeft: "0" } }, [
     el("button", {
       type: "button",
       className: "ghost-btn small-btn",
@@ -122,5 +123,10 @@ export function renderMaintenanceActions() {
       className: "ghost-btn small-btn",
       onClick: openCleanReleaseDatesModal,
     }, "Preview & Clean Invalid / Auto-Pulled Release Dates"),
+    el("button", {
+      type: "button",
+      className: "ghost-btn small-btn",
+      onClick: openBatchReleaseLookupModal,
+    }, "Batch Pull Release Info (Released Tracks)"),
   ]);
 }

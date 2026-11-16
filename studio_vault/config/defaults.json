@@ -1,5 +1,5 @@
 {
-  "version": "0.4.1",
+  "version": "0.5.0",
   "signed_statuses": [
     "signed/unreleased",
     "signed/released"
@@ -41,6 +41,8 @@
   },
   "primary_artist": "",
   "primary_artist_aliases": [],
+  "soundcloud_profile_url": "",
+  "bandcamp_profile_urls": [],
   "base_font_px": 16,
   "theme_preset": "high_contrast_dark",
   "ableton_skill_dir": "~/.gemini/config/skills/ableton-manager",
@@ -131,8 +133,39 @@
     "beatport",
     "traxsource",
     "bandcamp",
-    "hypeddit"
+    "smart_link"
   ],
+  "link_labels": {
+    "spotify": "Spotify",
+    "apple_music": "Apple Music",
+    "soundcloud": "SoundCloud",
+    "beatport": "Beatport",
+    "traxsource": "Traxsource",
+    "bandcamp": "Bandcamp",
+    "smart_link": "Smart Link / Pre-Save"
+  },
+  "store_search_templates": {
+    "spotify": "https://open.spotify.com/search/{query}",
+    "apple_music": "https://music.apple.com/us/search?term={query}",
+    "soundcloud": "https://soundcloud.com/search/sounds?q={query}",
+    "beatport": "https://www.beatport.com/search?q={query}",
+    "traxsource": "https://www.traxsource.com/search?term={query}",
+    "bandcamp": "https://bandcamp.com/search?q={query}"
+  },
+  "help_tooltips": {
+    "release_section": "Commercial release credits, distributor codes, and store URLs. Click 'Pull Release Info' to auto-fill missing fields across Apple Music, Bandcamp, SoundCloud, Deezer, Discogs, MusicBrainz, and Spotify.",
+    "smart_link": "A single link to pre-save, save, or stream this track across stores (e.g. Hypeddit, Feature.fm, Songlink) so it is easy to share your music.",
+    "isrc": "12-character International Standard Recording Code assigned by your label or distributor to identify this specific audio master and track streaming royalties.",
+    "upc": "12-13 digit Universal Product Code (barcode) identifying the overall single, EP, or album release package.",
+    "catalog_number": "The record label's internal release identifier (e.g. QRK012, RTR006).",
+    "musical_scale": "Root note and scale (e.g. A Minor). Studio Vault automatically computes the DJ Camelot code (e.g. 8A) for harmonic mixing.",
+    "bounce_date": "Date of your internal studio mixdown export (separate from the public commercial Release Date).",
+    "mastering_section": "Loudness target and mastering chain notes. Club masters typically sit around -7 to -9 LUFS; streaming pre-masters around -14 LUFS.",
+    "target_lufs": "Integrated loudness target in LUFS (Loudness Units Full Scale).",
+    "mix_cuts_section": "Pin active alternate .als project files (Extended Mix, Radio Edit, Instrumental) inside this track so 'Open .als' lets you choose which cut to launch without cluttering your main board.",
+    "git_diff_section": "Unpacks Ableton's compressed XML project files in memory to compare BPM, key, tracks, plugins, mixer levels, and automation between checkpoints.",
+    "catalog_api_keys": "Optional free API credentials stored strictly in macOS Keychain (never written to project.json, SQLite, or Git) to unlock 100% direct Spotify track/ISRC/UPC lookup."
+  },
   "theme_presets": {
     "high_contrast_dark": {
       "label": "High-Contrast Dark",

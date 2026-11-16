@@ -28,7 +28,7 @@ from studio_vault.core import (
     LookupService,
     SkillBridge,
 )
-from studio_vault.platform import open_in_ableton_live, reveal_in_macos_finder
+from studio_vault.platform import open_external_url, open_in_ableton_live, reveal_in_macos_finder
 from studio_vault.storage import GitSyncQueue, StudioStorage, utc_now_iso
 from studio_vault.types import AppNotice
 
@@ -74,6 +74,7 @@ class AppBackend(
                 als_path, ableton_app_path or self._settings.ableton_app_path
             ),
             "reveal_in_finder": reveal_in_macos_finder,
+            "open_external_url": open_external_url,
         }
 
         self.watcher_hub: Any | None = None

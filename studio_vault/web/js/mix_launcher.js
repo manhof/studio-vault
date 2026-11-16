@@ -5,6 +5,7 @@
 
 import { api, el, fmtBytes, fmtTime } from "./api.js";
 import { Bus } from "./bus.js";
+import { helpTip } from "./help_tips.js";
 import { playProjectBounce, promptImportBounce } from "./player.js";
 import { S } from "./state.js";
 import { toast } from "./toasts.js";
@@ -212,7 +213,11 @@ export function renderMixesTab(container, detail) {
     ]);
   };
 
-  const alsChildren = [el("h3", {}, `Ableton .als Project Files (${versions.length})`)];
+  const alsChildren = [
+    el("div", { className: "section-header" }, [
+      el("h3", { className: "field-caption" }, [`Ableton .als Project Files (${versions.length})`, helpTip("mix_cuts_section")]),
+    ]),
+  ];
   if (!versions.length) {
     alsChildren.push(el("p", { className: "empty-hint" }, "No Ableton .als files indexed."));
   } else {

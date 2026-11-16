@@ -17,6 +17,7 @@ from studio_vault.core.release_and_mixes import (
     clean_library_release_dates, clear_project_date_field, discover_project_als_files,
     is_signed_status, sanitize_release_date_for_status,
 )
+from studio_vault.core.store_connectors import normalize_links_dict
 from studio_vault.platform import open_in_ableton_live
 from studio_vault.storage.json_sync import ProjectJsonSync
 from studio_vault.types import DemoCandidateDTO, ProjectCardSummary
@@ -128,6 +129,7 @@ class ProjectsApiMixin:
             active_als_tilde = sanitize_tilde(Path(str(row["project_dir"])) / os.path.basename(als_name)) if als_name else ""
         rel_clean = _sanitize_nested(dict(row["release"]))
         rel_clean["release_date"] = sanitize_release_date_for_status(row.get("status"), rel_clean.get("release_date"))
+        rel_clean["links"] = normalize_links_dict(rel_clean.get("links"))
 
         project_meta: dict[str, Any] = {
             "project_id": str(row["project_id"]), "title": card.title,
@@ -246,7 +248,12 @@ class ProjectsApiMixin:
                     if rk in rel_in:
                         rel[rk] = _clean_opt_str(rel_in[rk])
                 if isinstance(rel_in.get("links"), dict):
-                    rel["links"] = {**dict(rel.get("links") or {}), **{str(lk): _clean_opt_str(lv) for lk, lv in rel_in["links"].items()}}
+                    merged_links = {**normalize_links_dict(rel.get("links")), **rel_in["links"]}
+                    if "smart_link" in rel_in["links"]:
+                        merged_links.pop("hypeddit", None)
+                    rel["links"] = normalize_links_dict(merged_links)
+                elif "links" in rel:
+                    rel["links"] = normalize_links_dict(rel.get("links"))
             rel["release_date"] = sanitize_release_date_for_status(eff_status, rel.get("release_date"))
             data["release"] = rel
 

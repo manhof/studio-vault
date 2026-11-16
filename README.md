@@ -1,6 +1,6 @@
-# Studio Vault (`v0.4.1`)
+# Studio Vault (`v0.5.0`)
 
-**Version**: `0.4.1`  
+**Version**: `0.5.0`  
 **Bundle Identifier**: `com.studiovault.app`  
 **Platform**: macOS 13+ (Apple Silicon & Intel, Cocoa `WKWebView` + SQLite WAL + Vanilla ES Modules)
 
@@ -10,6 +10,7 @@
 
 ## Key Capabilities
 
+- **Multi-Store Release Enrichment, Smart-Link Extraction & `?` Contextual Help (`v0.5.0`)**: Enriches release metadata, ISRC/UPC/label codes, artwork, and store URLs across Apple Music/iTunes, `song.link`/Odesli, Deezer, SoundCloud (`__sc_hydration`), Bandcamp (`TralbumData`), Discogs, MusicBrainz, Traxsource, and optional macOS Keychain Spotify Client Credentials (`com.studiovault.app.catalog`). Migrates legacy `hypeddit` links to **`Smart Link / Pre-Save`** (`smart_link`), extracts clean store URLs (stripping `?si=` tracking) from promo landing pages, provides a 3-bucket (`Originals`, `Official Remixes`, `Bootlegs & Edits`) dry-run **`Batch Pull Release Info`** modal (leaving `smart_link` blank unless opted in), safely validates external `http(s)` links, and adds accessible hover/click-to-pin **`?`** help tooltips.
 - **10-Stage Studio Lifecycle & Table Workspace**: Kanban status board (`Spark`, `WIP`, `Needing Vocals`, `Feedback Required`, `Ready to Send`, `Signed / Unreleased`, `Signed / Released`, `Archived`, `DJ Mix - Primary`, `DJ Mix - Guest`), sortable table view, and dedicated Open Feedback view with dual-level macOS Finder color tag sync.
 - **3-Source Audio Bounce Player & `@ MM:SS` Feedback**: Indexes studio bounces across `<Song>/Masters/`, in-project `Demos/`, and configured External Bounce Folders, plus zero-space APFS Copy-on-Write (`cp -c`) bounce import. Streams audio via loopback `HTTP 206 Partial Content` with instant 800-bin PCM peak waveforms (`RIFF/WAVE` & `FORM/AIFF`), A/B mix switching, and 1-key (`M`) timestamped feedback pins (`[ ]` / `[x]`).
 - **Dual Persistence (`SQLite WAL` + `project.json` + Debounced Git)**: Fast `< 5 ms` board queries and waveform `BLOB` caching in `~/Library/Application Support/Studio Vault/studio_vault.db`, paired with atomic dual-writes to `<Song_Project>/project.json` (`notes[]`, `feedback_markers[]`, collaborators, Camelot key, BPM, album, label, links) and a `15s` debounced `GitSyncQueue` (flushed automatically on project switch, session close, or app quit).
@@ -62,11 +63,12 @@ Prints the token-authenticated loopback URL (`http://127.0.0.1:8770/?t=<SESSION_
 
 ## Configuration & Environment Variables
 
-User preferences persist in SQLite (`settings` table) alongside static defaults in `studio_vault/config/defaults.json`—zero hardcoded user paths are stored in source files:
+User preferences persist in SQLite (`settings` table) alongside static defaults in `studio_vault/config/defaults.json`—zero hardcoded user paths are stored in source files. Optional catalog API keys (`spotify_client_id`, `spotify_client_secret`, `odesli_api_key`) live solely in macOS Keychain (`com.studiovault.app.catalog`):
 
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
 | `STUDIO_VAULT_CONFIG_DIR` | `~/Library/Application Support/Studio Vault` | Override directory for `studio_vault.db` and runtime state |
+| `STUDIO_VAULT_KEYCHAIN_FAKE_FILE` | *(unset)* | Optional JSON file path isolating catalog credentials in tests |
 | `STUDIO_VAULT_DEBUG` | `0` | Set to `1` to enable `DEBUG` logs and `WKWebView` WebInspector |
 
 ---
@@ -113,3 +115,4 @@ NOTARY_PROFILE="<KEYCHAIN_NOTARY_PROFILE>" \
 - Multi-select filters, credit engine & direct `.als` launch archive (`v0.3.0`): [docs/plans/archive/03_multiselect_credits_and_als_launch.md](./docs/plans/archive/03_multiselect_credits_and_als_launch.md)
 - Signed-only release dates, sortable release column & pinned mixes archive (`v0.4.0`): [docs/plans/archive/04_release_dates_and_pinned_mixes.md](./docs/plans/archive/04_release_dates_and_pinned_mixes.md)
 - Watched-scoped Spotlight discovery & inbox deduplication archive (`v0.4.1`): [docs/plans/archive/05_spotlight_watch_scope_and_inbox_dedup.md](./docs/plans/archive/05_spotlight_watch_scope_and_inbox_dedup.md)
+- Multi-store release enrichment, Smart-Link extraction & contextual help archive (`v0.5.0`): [docs/plans/archive/06_release_enrichment_smart_link_and_help_tips.md](./docs/plans/archive/06_release_enrichment_smart_link_and_help_tips.md)

@@ -3,7 +3,7 @@
  */
 
 export const S = {
-  version: "0.4.1",
+  version: "0.5.0",
   appName: "Studio Vault",
   screen: "hub", // "hub" | "workspace"
   viewMode: "board", // "board" | "table" | "feedback"
@@ -21,6 +21,9 @@ export const S = {
     note_categories: [],
     marker_categories: [],
     supported_links: [],
+    link_labels: {},
+    store_search_templates: {},
+    help_tooltips: {},
     theme_presets: {},
   },
 

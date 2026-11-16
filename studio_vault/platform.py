@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -245,6 +246,31 @@ def reveal_in_macos_finder(target_path: str | Path) -> bool:
         return False
 
 
+def open_external_url(url: str) -> bool:
+    """Open a validated http/https URL in the user's default macOS browser."""
+    clean = str(url or "").strip()
+    if not clean:
+        return False
+    try:
+        parsed = urllib.parse.urlsplit(clean)
+    except ValueError:
+        return False
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        return False
+    try:
+        proc = subprocess.run(
+            ["/usr/bin/open", clean],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+        return proc.returncode == 0
+    except (OSError, subprocess.SubprocessError) as exc:
+        logger.warning("Failed opening external URL: %s", exc)
+        return False
+
+
 open_in_ableton = open_in_ableton_live
 reveal_in_finder = reveal_in_macos_finder
 
@@ -253,6 +279,7 @@ __all__ = [
     "MIN_WINDOW_WIDTH",
     "clamp_window_layout",
     "is_native_fullscreen",
+    "open_external_url",
     "open_in_ableton",
     "open_in_ableton_live",
     "reveal_in_finder",

@@ -12,6 +12,10 @@ from studio_vault.core.release_and_mixes import (
     discover_project_als_files,
     toggle_project_als_pin,
 )
+from studio_vault.core.release_enricher import (
+    batch_enrich_released_projects,
+    expand_and_apply_smart_link,
+)
 from studio_vault.storage.json_sync import ProjectJsonSync
 from studio_vault.types import GitCommitDTO
 
@@ -182,6 +186,8 @@ class GitApiMixin:
         artist: str | None = None,
         apply_result: bool = False,
         download_cover: bool = False,
+        fill_smart_link: bool = False,
+        overwrite_existing: bool = False,
     ) -> dict[str, Any]:
         res = self.lookup_service.lookup_project(
             project_id,
@@ -189,7 +195,45 @@ class GitApiMixin:
             artist=artist,
             apply=bool(apply_result),
             download_cover=bool(download_cover),
+            fill_smart_link=bool(fill_smart_link),
+            overwrite_existing=bool(overwrite_existing),
         )
         if apply_result and res.get("applied"):
             self.git_queue.schedule(project_id, "applied online catalog metadata")
+        return res
+
+    def api_expand_smart_link(
+        self, project_id: str, smart_url: str, apply: bool = False
+    ) -> dict[str, Any]:
+        return expand_and_apply_smart_link(
+            self.storage, self.git_queue, project_id, smart_url, apply=bool(apply)
+        )
+
+    def api_batch_release_lookup(
+        self,
+        dry_run: bool = True,
+        include_unreleased: bool = False,
+        project_ids: list[str] | None = None,
+        download_artwork: bool = True,
+        fill_smart_link: bool = False,
+        overwrite_existing: bool = False,
+    ) -> dict[str, Any]:
+        res = batch_enrich_released_projects(
+            self.storage,
+            self.skill_bridge,
+            self.git_queue,
+            self.lookup_service,
+            dry_run=bool(dry_run),
+            include_unreleased=bool(include_unreleased),
+            project_ids=project_ids,
+            download_artwork=bool(download_artwork),
+            fill_smart_link=bool(fill_smart_link),
+            overwrite_existing=bool(overwrite_existing),
+        )
+        if not dry_run and res.get("updated_count"):
+            self.push_notice(  # type: ignore[attr-defined]
+                "ok",
+                "Catalog Enriched",
+                f"Applied release metadata to {res['updated_count']} project(s).",
+            )
         return res

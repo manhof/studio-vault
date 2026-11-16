@@ -7,6 +7,8 @@ from collections import deque
 from typing import TYPE_CHECKING, Any
 
 from studio_vault.config.settings import AppSettings
+from studio_vault.core.store_connectors import KeychainSecrets
+from studio_vault.platform import open_external_url
 from studio_vault.types import AppNotice
 
 if TYPE_CHECKING:
@@ -96,3 +98,38 @@ class SettingsApiMixin:
             "flushed_commits": flushed,
             "active_project_id": None,
         }
+
+    def api_open_external_url(self, url: str) -> dict[str, Any]:
+        clean = str(url or "").strip()
+        cb = getattr(self, "_native_callbacks", {}).get("open_external_url", open_external_url)
+        ok = bool(cb(clean)) if clean else False
+        return {"ok": ok, "url": clean}
+
+    def api_catalog_credentials_status(self) -> dict[str, bool]:
+        return KeychainSecrets.credentials_status()
+
+    def api_catalog_credentials_save(
+        self,
+        spotify_client_id: str = "",
+        spotify_client_secret: str = "",
+        odesli_api_key: str = "",
+    ) -> dict[str, Any]:
+        for acct, raw_val in (
+            ("spotify_client_id", spotify_client_id),
+            ("spotify_client_secret", spotify_client_secret),
+            ("odesli_api_key", odesli_api_key),
+        ):
+            if str(raw_val or "").strip():
+                KeychainSecrets.set_secret(acct, str(raw_val))
+        return {"ok": True, **KeychainSecrets.credentials_status()}
+
+    def api_catalog_credentials_clear(self, provider: str = "all") -> dict[str, Any]:
+        prov = str(provider or "all").strip().lower()
+        if prov not in ("all", "spotify", "odesli", "songlink", "song.link"):
+            raise ValueError(f"Unsupported credential provider: {provider}")
+        if prov in ("all", "spotify"):
+            KeychainSecrets.delete_secret("spotify_client_id")
+            KeychainSecrets.delete_secret("spotify_client_secret")
+        if prov in ("all", "odesli", "songlink", "song.link"):
+            KeychainSecrets.delete_secret("odesli_api_key")
+        return {"ok": True, "provider": prov, **KeychainSecrets.credentials_status()}

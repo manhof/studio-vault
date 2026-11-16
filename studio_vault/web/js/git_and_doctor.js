@@ -5,6 +5,7 @@
 
 import { api, el } from "./api.js";
 import { Bus } from "./bus.js";
+import { helpTip } from "./help_tips.js";
 import { modal, toast } from "./toasts.js";
 
 let inspectListenerBound = false;
@@ -179,7 +180,9 @@ export function renderGitTab(container, detail) {
   container.appendChild(el("div", { className: "drawer-stack" }, [
     el("section", { className: "panel-section" }, [el("h3", {}, "Manual Checkpoint & Branching"), commitForm]),
     el("section", { className: "panel-section" }, [
-      el("div", { className: "section-header" }, [el("h3", {}, "Semantic .als Diff Inspector")]),
+      el("div", { className: "section-header" }, [
+        el("h3", { className: "field-caption" }, ["Semantic .als Diff Inspector", helpTip("git_diff_section")]),
+      ]),
       el("div", { className: "inline-form" }, [
         alsSel, oldSel, el("span", { className: "muted-meta" }, "vs"), newSel,
         el("button", { type: "button", className: "ghost-btn small-btn", onClick: runDiff }, "Compare"),

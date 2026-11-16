@@ -73,6 +73,23 @@ def _clean_hex_map(raw: Any, allowed_keys: set[str] | frozenset[str] | None = No
     return cleaned
 
 
+def _clean_http_url(val: Any) -> str:
+    txt = str(val or "").strip()
+    return txt if txt.startswith(("https://", "http://")) else ""
+
+
+def _clean_http_url_list(raw: Any) -> list[str]:
+    items = raw.split(",") if isinstance(raw, str) else (list(raw) if isinstance(raw, (list, tuple)) else [])
+    seen: set[str] = set()
+    out: list[str] = []
+    for item in items:
+        clean = _clean_http_url(item)
+        if clean and clean not in seen:
+            seen.add(clean)
+            out.append(clean)
+    return out
+
+
 @dataclass
 class AppSettings:
     """User-configurable settings stored portably with ~-sanitized paths."""
@@ -81,6 +98,8 @@ class AppSettings:
     ableton_app_path: str = "/Applications/Ableton Live 12 Suite.app"
     primary_artist: str = ""
     primary_artist_aliases: list[str] = field(default_factory=list)
+    soundcloud_profile_url: str = ""
+    bandcamp_profile_urls: list[str] = field(default_factory=list)
     watched_library_dirs: list[str] = field(default_factory=list)
     external_bounce_dirs: list[str] = field(default_factory=list)
     external_excluded_subdirs: list[str] = field(default_factory=lambda: ["OLD", "Archive"])
@@ -103,6 +122,8 @@ class AppSettings:
 
     def to_dict(self) -> dict[str, Any]:
         raw = asdict(self)
+        raw["soundcloud_profile_url"] = _clean_http_url(raw.get("soundcloud_profile_url"))
+        raw["bandcamp_profile_urls"] = _clean_http_url_list(raw.get("bandcamp_profile_urls"))
         raw["ableton_skill_dir"] = sanitize_tilde(raw["ableton_skill_dir"])
         raw["demo_export_dir"] = sanitize_tilde(raw["demo_export_dir"])
         raw["watched_library_dirs"] = [sanitize_tilde(p) for p in raw["watched_library_dirs"] if p]
@@ -145,6 +166,8 @@ class AppSettings:
             ableton_app_path=str(merged["ableton_app_path"]),
             primary_artist=str(merged.get("primary_artist") or "").strip(),
             primary_artist_aliases=alias_list,
+            soundcloud_profile_url=_clean_http_url(merged.get("soundcloud_profile_url")),
+            bandcamp_profile_urls=_clean_http_url_list(merged.get("bandcamp_profile_urls")),
             watched_library_dirs=[sanitize_tilde(str(p)) for p in merged["watched_library_dirs"] if p],
             external_bounce_dirs=[sanitize_tilde(str(p)) for p in merged["external_bounce_dirs"] if p],
             external_excluded_subdirs=[str(x) for x in merged["external_excluded_subdirs"]],
@@ -229,6 +252,8 @@ def build_seeded_settings() -> AppSettings:
         ableton_app_path=str(defs.get("ableton_app_path", "/Applications/Ableton Live 12 Suite.app")),
         primary_artist=str(defs.get("primary_artist", "")).strip(),
         primary_artist_aliases=[str(x).strip() for x in defs.get("primary_artist_aliases", []) if str(x).strip()],
+        soundcloud_profile_url=_clean_http_url(defs.get("soundcloud_profile_url")),
+        bandcamp_profile_urls=_clean_http_url_list(defs.get("bandcamp_profile_urls")),
         watched_library_dirs=watched,
         external_bounce_dirs=ext_bounces,
         external_excluded_subdirs=[str(x) for x in excl_subdirs],
