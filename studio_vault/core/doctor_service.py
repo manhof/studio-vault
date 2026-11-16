@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from studio_vault.config.paths import sanitize_tilde
+from studio_vault.core.release_and_mixes import resolve_als_disk_map
 from studio_vault.core.skill_bridge import SkillBridge
 
 logger = logging.getLogger("studio_vault.core")
@@ -108,24 +109,27 @@ class DoctorService:
             raise KeyError(f"Project not found: {project_id}")
         proj_dir = Path(str(row["project_dir"])).resolve()
         target_name = (als_filename or row.get("als_file") or "").strip()
+        als_map = resolve_als_disk_map(row)
         target_als: Path | None = None
         if target_name:
-            cand = proj_dir / os.path.basename(target_name)
-            if cand.is_file():
-                target_als = cand
-        if target_als is None and proj_dir.is_dir():
-            cands = sorted(p for p in proj_dir.glob("*.als") if not p.name.startswith("."))
-            if cands:
-                target_als = cands[0]
+            t_low, b_low = target_name.lower(), os.path.basename(target_name).lower()
+            target_als = (
+                als_map.get(target_name)
+                or next((p for k, p in als_map.items() if k.lower() == t_low or p.name.lower() == b_low), None)
+                or ((proj_dir / os.path.basename(target_name)) if (proj_dir / os.path.basename(target_name)).is_file() else None)
+            )
+        if target_als is None:
+            target_als = next(iter(als_map.values()), None)
         if target_als is None:
             raise FileNotFoundError(f"No .als file found in {sanitize_tilde(proj_dir)}")
 
+        als_root = target_als.parent
         doc_mod = self._skill_bridge.get_lib("als_doctor")
         try:
             if doc_mod is not None:
-                raw_report = doc_mod.check_project_dependencies(str(target_als), str(proj_dir))
+                raw_report = doc_mod.check_project_dependencies(str(target_als), str(als_root))
             else:
-                raw_report = _fallback_check_dependencies(target_als, proj_dir)
+                raw_report = _fallback_check_dependencies(target_als, als_root)
         except (OSError, gzip.BadGzipFile, ET.ParseError, ValueError) as exc:
             logger.warning("Doctor scan failed on %s: %s", sanitize_tilde(target_als), exc)
             raise ValueError(f"Unable to parse .als file {target_als.name}: {exc}") from exc

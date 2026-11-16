@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 from pathlib import Path
 from typing import Any, Callable
 
-from studio_vault.config.paths import expand_path, sanitize_tilde
+from studio_vault.config.paths import expand_path, sanitize_tilde, stable_id
 from studio_vault.core.bounce_indexer import BounceIndexer
 from studio_vault.core.skill_bridge import SkillBridge
 from studio_vault.storage.json_sync import ProjectJsonSync
@@ -45,6 +46,17 @@ def _resolve_song_and_git_dirs(proj_dir: Path, root_dir: Path, skill_bridge: Ski
                 git_dir = str(cand)
                 break
     return song_folder, git_dir
+
+
+def _read_merged_into(proj_dir: Path) -> str:
+    meta_file = proj_dir / "project.json"
+    if not meta_file.is_file():
+        return ""
+    try:
+        parsed = json.loads(meta_file.read_text(encoding="utf-8"))
+        return str(parsed.get("merged_into") or "").strip() if isinstance(parsed, dict) else ""
+    except (OSError, json.JSONDecodeError, ValueError):
+        return ""
 
 
 class LibraryScanner:
@@ -112,23 +124,31 @@ class LibraryScanner:
                     dirnames.clear()
 
         external_map = self._bounce_indexer.scan_external_bounces_map()
-        total = len(discovered)
+        pass1 = [(sf, pd, gd, False) for sf, pd, gd in discovered if not _read_merged_into(pd)]
+        pass2 = [(sf, pd, gd, True) for sf, pd, gd in discovered if _read_merged_into(pd)]
+        ordered = [*pass1, *pass2]
+        total = len(ordered)
         scanned_count = 0
+        indexed_pids: set[str] = set()
 
-        for idx, (song_folder, proj_dir, git_dir) in enumerate(discovered, 1):
+        for idx, (song_folder, proj_dir, git_dir, is_tombstone) in enumerate(ordered, 1):
             label = song_folder.name if song_folder != proj_dir else proj_dir.name
             if progress_cb is not None:
                 progress_cb(idx, total, label)
             try:
+                expected_pid = stable_id(str(proj_dir))
                 pid = ProjectJsonSync.ingest_project_json(
                     self._storage,
                     str(song_folder),
                     str(proj_dir),
                     git_dir,
-                    force=force,
+                    force=(force or is_tombstone),
                 )
-                self._bounce_indexer.index_project_bounces(pid, external_map=external_map)
-                scanned_count += 1
+                if pid not in indexed_pids:
+                    self._bounce_indexer.index_project_bounces(pid, external_map=external_map)
+                    indexed_pids.add(pid)
+                if not is_tombstone or pid == expected_pid:
+                    scanned_count += 1
             except (OSError, ValueError, KeyError) as exc:
                 logger.warning("Scan ingest error for %s: %s", sanitize_tilde(proj_dir), exc)
 

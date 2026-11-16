@@ -1,5 +1,5 @@
 {
-  "version": "0.5.0",
+  "version": "0.6.0",
   "signed_statuses": [
     "signed/unreleased",
     "signed/released"
@@ -164,7 +164,8 @@
     "target_lufs": "Integrated loudness target in LUFS (Loudness Units Full Scale).",
     "mix_cuts_section": "Pin active alternate .als project files (Extended Mix, Radio Edit, Instrumental) inside this track so 'Open .als' lets you choose which cut to launch without cluttering your main board.",
     "git_diff_section": "Unpacks Ableton's compressed XML project files in memory to compare BPM, key, tracks, plugins, mixer levels, and automation between checkpoints.",
-    "catalog_api_keys": "Optional free API credentials stored strictly in macOS Keychain (never written to project.json, SQLite, or Git) to unlock 100% direct Spotify track/ISRC/UPC lookup."
+    "catalog_api_keys": "Optional free API credentials stored strictly in macOS Keychain (never written to project.json, SQLite, or Git) to unlock 100% direct Spotify track/ISRC/UPC lookup.",
+    "combine_duplicates": "Combines sibling Ableton project folders for the same song into one unified track without moving or deleting any .als or sample files on disk."
   },
   "theme_presets": {
     "high_contrast_dark": {

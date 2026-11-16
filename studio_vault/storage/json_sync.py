@@ -80,6 +80,7 @@ def _build_record_from_payload(
         "pinned_files": list(data.get("pinned_files") or []), "release": release,
         "mastering": dict(data["mastering"]) if isinstance(data.get("mastering"), dict) else {},
         "artwork": dict(data["artwork"]) if isinstance(data.get("artwork"), dict) else {},
+        "merged_project_dirs": list(data["merged_project_dirs"]) if isinstance(data.get("merged_project_dirs"), list) else [],
         "history": list(data.get("history") or []),
         "meta_mtime_ns": mtime_ns, "meta_sha256": sha256,
         "created_at": data.get("created_at"), "updated_at": data.get("updated_at") or utc_now_iso(),
@@ -126,6 +127,13 @@ class ProjectJsonSync:
                         data = parsed
             except (OSError, json.JSONDecodeError, ValueError) as exc:
                 logger.warning("Failed reading %s: %s", sanitize_tilde(meta_file), exc)
+
+        merged_into = str(data.get("merged_into") or "").strip() if data else ""
+        if merged_into and merged_into != project_id and storage.get_project_row(merged_into) is not None:
+            with storage.transaction():
+                for tbl in ("als_versions", "bounces", "artwork_thumbs", "git_commits_cache", "projects"):
+                    storage._conn.execute(f"DELETE FROM {tbl} WHERE project_id = ?;", (project_id,))
+            return merged_into
 
         record, versions = _build_record_from_payload(
             project_id=project_id, song_path=song_path, proj_path=proj_path,

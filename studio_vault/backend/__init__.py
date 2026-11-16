@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from studio_vault.backend.catalog_and_merge_api import CatalogAndMergeApiMixin
 from studio_vault.backend.feedback_api import FeedbackApiMixin
 from studio_vault.backend.git_api import GitApiMixin
 from studio_vault.backend.player_api import PlayerApiMixin
@@ -20,6 +21,7 @@ from studio_vault.backend.settings_api import SettingsApiMixin
 from studio_vault.backend.watcher_api import WatcherApiMixin
 from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.core import (
+    BatchLookupJobManager,
     BounceIndexer,
     DemoExporter,
     DoctorService,
@@ -44,6 +46,7 @@ class AppBackend(
     GitApiMixin,
     WatcherApiMixin,
     SettingsApiMixin,
+    CatalogAndMergeApiMixin,
 ):
     """Central RPC dispatcher, media path resolver, and lifecycle coordinator for Studio Vault."""
 
@@ -52,6 +55,7 @@ class AppBackend(
         self._lock = threading.RLock()
         self._settings = storage.get_settings()
         self._notices: deque[AppNotice] = deque(maxlen=200)
+        self._notified_jobs: dict[str, None] = {}
         self._active_project_id: str | None = None
         self._scanning: bool = False
         self._closed: bool = False
@@ -62,6 +66,7 @@ class AppBackend(
         self.git_timeline = GitTimelineService(storage, self.skill_bridge)
         self.doctor_service = DoctorService(storage, self.skill_bridge)
         self.lookup_service = LookupService(storage, self.skill_bridge)
+        self.batch_lookup_jobs = BatchLookupJobManager()
         self.demo_exporter = DemoExporter(storage, lambda: self._settings)
         self.git_queue = GitSyncQueue(
             storage,

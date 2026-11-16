@@ -13,9 +13,10 @@ from studio_vault.config.settings import camelot_for_scale, load_static_defaults
 from studio_vault.core.activity_summary import build_latest_change
 from studio_vault.core.bounce_indexer import AUDIO_EXTENSIONS
 from studio_vault.core.credit_normalizer import repair_library_credits, resolve_project_als_path
+from studio_vault.core.duplicate_merger import find_duplicate_project_groups
 from studio_vault.core.release_and_mixes import (
     clean_library_release_dates, clear_project_date_field, discover_project_als_files,
-    is_signed_status, sanitize_release_date_for_status,
+    get_merged_project_dirs, is_signed_status, resolve_als_disk_map, sanitize_release_date_for_status,
 )
 from studio_vault.core.store_connectors import normalize_links_dict
 from studio_vault.platform import open_in_ableton_live
@@ -24,9 +25,7 @@ from studio_vault.types import DemoCandidateDTO, ProjectCardSummary
 
 if TYPE_CHECKING:
     from studio_vault.config.settings import AppSettings
-    from studio_vault.core import (
-        BounceIndexer, DemoExporter, DoctorService, GitTimelineService, LibraryScanner, LookupService, SkillBridge,
-    )
+    from studio_vault.core import BounceIndexer, DemoExporter, DoctorService, GitTimelineService, LibraryScanner, LookupService, SkillBridge
     from studio_vault.storage import GitSyncQueue, StudioStorage
 
 logger = logging.getLogger("studio_vault.backend")
@@ -80,6 +79,7 @@ class ProjectsApiMixin:
             "projects": projects, "watcher": self.api_watcher_status(),  # type: ignore[attr-defined]
             "discovery_items": self.api_discovery_list("pending"),  # type: ignore[attr-defined]
             "scanning": self._scanning,
+            "duplicate_count": find_duplicate_project_groups(self.storage)["duplicate_count"],
         }
 
     def api_scan_library(self, force: bool = False, roots: list[str] | None = None) -> dict[str, Any]:
@@ -92,7 +92,7 @@ class ProjectsApiMixin:
         projects = self.storage.list_project_cards()
         self._settings = self.storage.get_settings()
         self.push_notice("info", "Library Scan Complete", f"Indexed {summary['scanned']} project(s).")  # type: ignore[attr-defined]
-        return {"scan": summary, "projects": projects}
+        return {"scan": summary, "projects": projects, "duplicate_count": find_duplicate_project_groups(self.storage)["duplicate_count"]}
 
     def api_list_projects(
         self, status: str | None = None, project_type: str | None = None,
@@ -146,6 +146,8 @@ class ProjectsApiMixin:
             "health_status": str(row.get("health_status") or "unknown"), "dirty_git": bool(row["dirty_git"]),
             "project_dir_tilde": sanitize_tilde(row["project_dir"]), "song_folder_tilde": sanitize_tilde(row["song_folder"]),
             "git_dir_tilde": sanitize_tilde(row["git_dir"]) if row.get("git_dir") else None,
+            "merged_project_dirs": [sanitize_tilde(p) for p in get_merged_project_dirs(row)],
+            "als_paths_map": {fn: sanitize_tilde(p) for fn, p in resolve_als_disk_map(row).items()},
             "active_als_path_tilde": active_als_tilde, "created_at": row.get("created_at"), "updated_at": row.get("updated_at"),
         }
         bounces, notes = self.storage.list_bounces(project_id), self.storage.list_notes(project_id)

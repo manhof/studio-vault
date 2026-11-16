@@ -1,13 +1,14 @@
-# Studio Vault Plan Index (`v0.5.0`)
+# Studio Vault Plan Index (`v0.6.0`)
 
-Current Version: `0.5.0` (`com.studiovault.app`)
+Current Version: `0.6.0` (`com.studiovault.app`)
 
 | ID | Status | Summary | Artifact |
 | :--- | :--- | :--- | :--- |
-| `00` | Active | Executive Master Plan & Wave Ownership Router (`v0.5.0`) | [../../PLAN.md](../../PLAN.md) |
+| `00` | Active | Executive Master Plan & Wave Ownership Router (`v0.6.0`) | [../../PLAN.md](../../PLAN.md) |
 | `01` | Implemented | Initial Studio Vault Desktop, SQLite Sync, HTTP 206 Player & Watcher Spec | [archive/01_initial_studio_vault_architecture.md](./archive/01_initial_studio_vault_architecture.md) |
 | `02` | Implemented | Font Scaling (`12–22px`), High-Contrast/Custom Themes & Latest-Change Spotlight | [archive/02_readability_themes_and_latest_change.md](./archive/02_readability_themes_and_latest_change.md) |
 | `03` | Implemented | Multi-Select Filters, Artist/Collaborator Credit Engine & Direct `.als` Launch | [archive/03_multiselect_credits_and_als_launch.md](./archive/03_multiselect_credits_and_als_launch.md) |
 | `04` | Implemented | Signed-Only Release Dates, Sortable Release Column & Pinned Multi-Mix Launcher | [archive/04_release_dates_and_pinned_mixes.md](./archive/04_release_dates_and_pinned_mixes.md) |
 | `05` | Implemented | Watched-Scoped Spotlight Discovery, `30s` Fallback & Inbox Deduplication | [archive/05_spotlight_watch_scope_and_inbox_dedup.md](./archive/05_spotlight_watch_scope_and_inbox_dedup.md) |
 | `06` | Implemented | Multi-Store Release Enrichment, Smart-Link Extraction, Keychain API & `?` Help Tips | [archive/06_release_enrichment_smart_link_and_help_tips.md](./archive/06_release_enrichment_smart_link_and_help_tips.md) |
+| `07` | Implemented | Topbar Batch Pull, Live Lookup Progress, Duplicate Track Combining & Link Repair | [archive/07_topbar_live_lookup_and_duplicate_merge.md](./archive/07_topbar_live_lookup_and_duplicate_merge.md) |

@@ -3,12 +3,13 @@
  */
 
 export const S = {
-  version: "0.5.0",
+  version: "0.6.0",
   appName: "Studio Vault",
   screen: "hub", // "hub" | "workspace"
   viewMode: "board", // "board" | "table" | "feedback"
   focusMode: false,
   scanning: false,
+  duplicateGroupsCount: 0,
 
   settings: {},
   staticDefaults: {

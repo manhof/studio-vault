@@ -1,6 +1,6 @@
-# Studio Vault (`v0.5.0`)
+# Studio Vault (`v0.6.0`)
 
-**Version**: `0.5.0`  
+**Version**: `0.6.0`  
 **Bundle Identifier**: `com.studiovault.app`  
 **Platform**: macOS 13+ (Apple Silicon & Intel, Cocoa `WKWebView` + SQLite WAL + Vanilla ES Modules)
 
@@ -9,6 +9,8 @@
 ---
 
 ## Key Capabilities
+
+- **Topbar Batch Pull, Live Lookup Progress, Duplicate Combining & Catalog Accuracy (`v0.6.0`)**: Exposes **`Pull Release Info`** and **`Combine Duplicates`** directly in the topbar & Hub; streams cancellable background batch lookups (`batch_lookup_start`/`status`/`cancel`) with a live progress bar, store ticker, guided Spotify Keychain setup & test (`catalog_credentials_test`), and default **`Repair polluted / affiliate links`**; combines same-song sibling `.als` folders nondestructively with **Swap Primary**, rescan-safe `"merged_into"` tombstones, multi-folder mix/bounce indexing, and 1-click **Unmerge**; and upgrades multi-pass Deezer compilation/`isrc:` lookups, Bandcamp `data-client-items` + compilation track splitting, SoundCloud RSS/`oembed` stub buy links, and canonical Apple/tracking-stripped store URLs.
 
 - **Multi-Store Release Enrichment, Smart-Link Extraction & `?` Contextual Help (`v0.5.0`)**: Enriches release metadata, ISRC/UPC/label codes, artwork, and store URLs across Apple Music/iTunes, `song.link`/Odesli, Deezer, SoundCloud (`__sc_hydration`), Bandcamp (`TralbumData`), Discogs, MusicBrainz, Traxsource, and optional macOS Keychain Spotify Client Credentials (`com.studiovault.app.catalog`). Migrates legacy `hypeddit` links to **`Smart Link / Pre-Save`** (`smart_link`), extracts clean store URLs (stripping `?si=` tracking) from promo landing pages, provides a 3-bucket (`Originals`, `Official Remixes`, `Bootlegs & Edits`) dry-run **`Batch Pull Release Info`** modal (leaving `smart_link` blank unless opted in), safely validates external `http(s)` links, and adds accessible hover/click-to-pin **`?`** help tooltips.
 - **10-Stage Studio Lifecycle & Table Workspace**: Kanban status board (`Spark`, `WIP`, `Needing Vocals`, `Feedback Required`, `Ready to Send`, `Signed / Unreleased`, `Signed / Released`, `Archived`, `DJ Mix - Primary`, `DJ Mix - Guest`), sortable table view, and dedicated Open Feedback view with dual-level macOS Finder color tag sync.
@@ -116,3 +118,4 @@ NOTARY_PROFILE="<KEYCHAIN_NOTARY_PROFILE>" \
 - Signed-only release dates, sortable release column & pinned mixes archive (`v0.4.0`): [docs/plans/archive/04_release_dates_and_pinned_mixes.md](./docs/plans/archive/04_release_dates_and_pinned_mixes.md)
 - Watched-scoped Spotlight discovery & inbox deduplication archive (`v0.4.1`): [docs/plans/archive/05_spotlight_watch_scope_and_inbox_dedup.md](./docs/plans/archive/05_spotlight_watch_scope_and_inbox_dedup.md)
 - Multi-store release enrichment, Smart-Link extraction & contextual help archive (`v0.5.0`): [docs/plans/archive/06_release_enrichment_smart_link_and_help_tips.md](./docs/plans/archive/06_release_enrichment_smart_link_and_help_tips.md)
+- Topbar batch pull, live lookup progress, duplicate combining & catalog fixes archive (`v0.6.0`): [docs/plans/archive/07_topbar_live_lookup_and_duplicate_merge.md](./docs/plans/archive/07_topbar_live_lookup_and_duplicate_merge.md)

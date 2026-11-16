@@ -188,6 +188,7 @@ class GitApiMixin:
         download_cover: bool = False,
         fill_smart_link: bool = False,
         overwrite_existing: bool = False,
+        repair_polluted: bool = True,
     ) -> dict[str, Any]:
         res = self.lookup_service.lookup_project(
             project_id,
@@ -197,6 +198,7 @@ class GitApiMixin:
             download_cover=bool(download_cover),
             fill_smart_link=bool(fill_smart_link),
             overwrite_existing=bool(overwrite_existing),
+            repair_polluted=bool(repair_polluted),
         )
         if apply_result and res.get("applied"):
             self.git_queue.schedule(project_id, "applied online catalog metadata")
@@ -217,6 +219,7 @@ class GitApiMixin:
         download_artwork: bool = True,
         fill_smart_link: bool = False,
         overwrite_existing: bool = False,
+        repair_polluted: bool = True,
     ) -> dict[str, Any]:
         res = batch_enrich_released_projects(
             self.storage,
@@ -229,6 +232,7 @@ class GitApiMixin:
             download_artwork=bool(download_artwork),
             fill_smart_link=bool(fill_smart_link),
             overwrite_existing=bool(overwrite_existing),
+            repair_polluted=bool(repair_polluted),
         )
         if not dry_run and res.get("updated_count"):
             self.push_notice(  # type: ignore[attr-defined]

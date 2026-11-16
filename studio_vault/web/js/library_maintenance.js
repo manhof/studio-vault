@@ -4,8 +4,9 @@
  */
 
 import { api, el } from "./api.js";
+import { openBatchReleaseLookupModal } from "./batch_lookup_modal.js";
 import { Bus } from "./bus.js";
-import { openBatchReleaseLookupModal } from "./release_lookup_ui.js";
+import { openCombineDuplicatesModal } from "./duplicate_merge_ui.js";
 import { modal, toast } from "./toasts.js";
 
 function extractCleanupItems(res) {
@@ -128,5 +129,10 @@ export function renderMaintenanceActions() {
       className: "ghost-btn small-btn",
       onClick: openBatchReleaseLookupModal,
     }, "Batch Pull Release Info (Released Tracks)"),
+    el("button", {
+      type: "button",
+      className: "ghost-btn small-btn",
+      onClick: () => openCombineDuplicatesModal(),
+    }, "Combine Duplicate Tracks..."),
   ]);
 }

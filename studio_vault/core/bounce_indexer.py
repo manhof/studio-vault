@@ -16,6 +16,7 @@ from typing import Any, Callable
 
 from studio_vault.config.paths import expand_path, sanitize_tilde, stable_id
 from studio_vault.config.settings import AppSettings
+from studio_vault.core.release_and_mixes import get_merged_project_dirs
 from studio_vault.storage.json_sync import ProjectJsonSync
 from studio_vault.types import BounceTrackDTO, format_timestamp
 
@@ -178,13 +179,16 @@ class BounceIndexer:
 
         mast_files = list(row.get("mastering", {}).get("files", []))
         meta_path = Path(str(row.get("meta_path") or (project_dir / "project.json")))
+        disk_data: dict[str, Any] | None = None
         try:
-            disk_data = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else None
-            if isinstance(disk_data, dict):
+            loaded = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else None
+            if isinstance(loaded, dict):
+                disk_data = loaded
                 mast_files = list(disk_data.get("mastering", {}).get("files", mast_files))
         except (OSError, json.JSONDecodeError, ValueError):
             pass
 
+        merged_dirs = get_merged_project_dirs({**dict(row), "merged_project_dirs": (disk_data or {}).get("merged_project_dirs")})
         seen: set[str] = set()
         raw_items: list[tuple[Path, str, str, str, dict[str, Any]]] = []
 
@@ -195,14 +199,28 @@ class BounceIndexer:
                     seen.add(real)
                     raw_items.append((Path(real), kind, m_ver, m_type, cached))
 
-        for entry in mast_files:
-            if isinstance(entry, dict) and entry.get("file"):
-                cand = Path(os.path.normpath(os.path.join(str(project_dir), str(entry["file"]))))
-                _push(cand, "managed_master", str(entry.get("version") or _infer_mix_version(cand.name)), str(entry.get("type") or _infer_master_type(cand.name, "pre-master")).lower(), entry)
+        def _push_mastering(base_dir: Path, files_seq: Any) -> None:
+            if not isinstance(files_seq, list):
+                return
+            for entry in files_seq:
+                if isinstance(entry, dict) and entry.get("file"):
+                    raw_f = str(entry["file"])
+                    cand = expand_path(raw_f) if raw_f.startswith(("~", "/")) else Path(os.path.normpath(os.path.join(str(base_dir), raw_f)))
+                    _push(cand, "managed_master", str(entry.get("version") or _infer_mix_version(cand.name)), str(entry.get("type") or _infer_master_type(cand.name, "pre-master")).lower(), entry)
 
+        _push_mastering(project_dir, mast_files)
         scan_dirs = [song_folder / "Demos", project_dir / "Demos", song_folder / "Masters", project_dir / "Masters", project_dir]
         if song_folder != project_dir and song_folder not in watched_roots:
             scan_dirs.append(song_folder)
+        for mdir in merged_dirs:
+            try:
+                m_meta = mdir / "project.json"
+                m_data = json.loads(m_meta.read_text(encoding="utf-8")) if m_meta.is_file() else None
+                if isinstance(m_data, dict) and isinstance(m_mast := m_data.get("mastering"), dict):
+                    _push_mastering(mdir, m_mast.get("files"))
+            except (OSError, json.JSONDecodeError, ValueError):
+                pass
+            scan_dirs.extend((mdir, mdir / "Demos", mdir / "Masters"))
         for sdir in scan_dirs:
             if sdir.is_dir():
                 try:

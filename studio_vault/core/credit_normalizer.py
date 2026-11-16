@@ -261,19 +261,31 @@ def _safe_mtime_ns(path: Path) -> int:
 
 def resolve_project_als_path(storage: Any, project_id: str, filename: str | None = None) -> Path:
     """Resolve an existing on-disk .als file for project_id using version and mtime fallbacks."""
+    from studio_vault.core.release_and_mixes import resolve_als_disk_map
+
     if (row := storage.get_project_row(project_id)) is None:
         raise KeyError(f"Project not found: {project_id}")
-    proj_dir, cands = expand_path(str(row["project_dir"])), []
+    proj_dir, als_map = expand_path(str(row["project_dir"])), resolve_als_disk_map(row)
+    als_ci, cands = {k.lower(): p for k, p in als_map.items()}, []
     if fn := _clean_str(filename):
+        if m := (als_map.get(fn) or als_ci.get(fn.lower())):
+            cands.append(m)
         cands.append(expand_path(fn) if fn.startswith(("~", "/")) else (proj_dir / Path(fn).name))
     if als_str := _clean_str(row.get("als_file")):
+        if m := (als_map.get(als_str) or als_ci.get(als_str.lower())):
+            cands.append(m)
         cands.append(proj_dir / Path(als_str).name)
         if als_str.startswith(("~", "/")):
             cands.append(expand_path(als_str))
-    cands.extend(proj_dir / Path(v.filename).name for v in storage.list_als_versions(project_id) if v.filename)
+    for v in storage.list_als_versions(project_id):
+        if v.filename:
+            if m := (als_map.get(v.filename) or als_ci.get(v.filename.lower())):
+                cands.append(m)
+            cands.append(proj_dir / Path(v.filename).name)
     if proj_dir.is_dir():
         disk = [p for p in proj_dir.iterdir() if p.is_file() and p.suffix.lower() == ".als" and not p.name.startswith(".")]
         cands.extend(sorted(disk, key=_safe_mtime_ns, reverse=True))
+    cands.extend(sorted(als_map.values(), key=_safe_mtime_ns, reverse=True))
     for cand in cands:
         if cand.is_file() and cand.suffix.lower() == ".als":
             return cand

@@ -4,8 +4,8 @@
  */
 
 import { api, el, fmtBytes } from "./api.js";
+import { renderKeychainQuickCard } from "./batch_lookup_modal.js";
 import { Bus } from "./bus.js";
-import { helpTip } from "./help_tips.js";
 import { renderMaintenanceActions } from "./library_maintenance.js";
 import { S } from "./state.js";
 import { toast } from "./toasts.js";
@@ -54,59 +54,6 @@ function renderLogEntries(host, logs) {
     }
     host.appendChild(el("div", { className: "card-subtle form-stack" }, rowChildren));
   }
-}
-
-function renderKeychainCard(initialStatus) {
-  let credStatus = { spotify_configured: false, odesli_configured: false, ...(initialStatus || {}) };
-  const statusChip = el("span", { className: "chip mono" });
-  const spIdIn = el("input", { type: "text", className: "text-input mono", placeholder: "YOUR_CLIENT_ID_HERE (or Saved)" });
-  const spSecretIn = el("input", { type: "password", className: "text-input mono" });
-  const odesliIn = el("input", { type: "password", className: "text-input mono" });
-  const syncStatus = () => {
-    statusChip.textContent = credStatus.spotify_configured ? "Spotify Keychain: Connected" : "Spotify Keychain: Not Set";
-    statusChip.className = `chip mono${credStatus.spotify_configured ? " chip-camelot" : ""}`;
-    spSecretIn.placeholder = credStatus.spotify_configured ? "•••••••• (Saved in macOS Keychain)" : "Paste Spotify Client Secret";
-    odesliIn.placeholder = credStatus.odesli_configured ? "•••••••• (Saved)" : "Optional key";
-  };
-  const resetInputs = (next, msg, kind = "ok") => {
-    credStatus = { ...credStatus, ...(next || {}) };
-    spIdIn.value = ""; spSecretIn.value = ""; odesliIn.value = "";
-    syncStatus();
-    toast(msg, { kind });
-  };
-  syncStatus();
-  const saveBtn = el("button", {
-    type: "button", className: "primary-btn small-btn",
-    onClick: async () => {
-      const patch = { spotify_client_id: spIdIn.value.trim(), spotify_client_secret: spSecretIn.value.trim(), odesli_api_key: odesliIn.value.trim() };
-      if (!patch.spotify_client_id && !patch.spotify_client_secret && !patch.odesli_api_key) {
-        toast("Enter at least one credential to save", { kind: "warn" }); return;
-      }
-      saveBtn.disabled = true;
-      try { resetInputs(await api("catalog_credentials_save", patch), "Saved catalog API keys to macOS Keychain"); }
-      catch (err) { toast(err.message, { kind: "error" }); }
-      finally { saveBtn.disabled = false; }
-    },
-  }, "Save API Keys to Keychain");
-  const clearBtn = el("button", {
-    type: "button", className: "ghost-btn small-btn",
-    onClick: async () => {
-      clearBtn.disabled = true;
-      try { resetInputs(await api("catalog_credentials_clear", { provider: "all" }), "Cleared catalog API keys from macOS Keychain", "info"); }
-      catch (err) { toast(err.message, { kind: "error" }); }
-      finally { clearBtn.disabled = false; }
-    },
-  }, "Clear Keychain Keys");
-  return el("div", { className: "card-subtle form-stack" }, [
-    el("div", { className: "section-header" }, [
-      el("strong", { className: "field-caption" }, ["Catalog API Credentials (macOS Keychain)", helpTip("catalog_api_keys")]),
-      statusChip,
-    ]),
-    el("label", { className: "field-label" }, ["Spotify Client ID", spIdIn]),
-    el("label", { className: "field-label" }, ["Spotify Client Secret", spSecretIn]),
-    el("label", { className: "field-label" }, ["Odesli / Songlink API Key (Optional)", odesliIn]),
-    el("div", { className: "row-actions", style: { marginLeft: "0" } }, [saveBtn, clearBtn]),
-  ]);
 }
 
 export async function renderSettingsDrawer(container) {
@@ -280,7 +227,7 @@ export async function renderSettingsDrawer(container) {
     el("section", { className: "panel-section" }, [
       el("h3", {}, "Studio & Git Preferences"),
       savePrefsForm,
-      renderKeychainCard(credStatus),
+      renderKeychainQuickCard(credStatus),
       renderMaintenanceActions(),
     ]),
     el("section", { className: "panel-section" }, [

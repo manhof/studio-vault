@@ -3,8 +3,10 @@
  */
 
 import { api, el } from "./api.js";
+import { openBatchReleaseLookupModal } from "./batch_lookup_modal.js";
 import { changeProjectStatus, initBoard, renderWorkspaceView } from "./board.js";
 import { Bus } from "./bus.js";
+import { openCombineDuplicatesModal, refreshDuplicateBadge } from "./duplicate_merge_ui.js";
 import { initFeedbackPanel, openQuickMarkerPopover, renderFeedbackTab } from "./feedback_panel.js";
 import { applyFilters, initFilters, renderFilterBar } from "./filters.js";
 import { renderGitTab } from "./git_and_doctor.js";
@@ -54,13 +56,15 @@ function updateFooter() {
 }
 
 function updateTopbarAndHub() {
-  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.5.0"}`;
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.6.0"}`;
   const running = Boolean(S.watcher?.running);
   $("watcher-dot")?.classList.toggle("connected", running);
   if ($("watcher-label")) $("watcher-label").textContent = running ? "Watcher Live" : "Watcher Off";
 
   const pendingCount = Array.isArray(S.discoveryItems) ? S.discoveryItems.length : 0;
   if ($("discovery-badge")) { $("discovery-badge").textContent = String(pendingCount); $("discovery-badge").hidden = pendingCount <= 0; }
+  const dupN = Number(S.duplicateGroupsCount || 0);
+  if ($("dup-badge")) { $("dup-badge").textContent = String(dupN); $("dup-badge").hidden = dupN <= 0; }
 
   const total = S.projects.length;
   const activeWip = S.projects.filter((p) => ["wip", "needing vocals", "feedback required"].includes(p.status)).length;
@@ -126,16 +130,12 @@ function renderLatestChangeBanner(detail) {
   banner.hidden = false;
   banner.innerHTML = "";
   const canDiff = Boolean((detail.commits && detail.commits.length > 0) || lc.last_als_commit || detail.dirty_git);
-  const diffBtn = canDiff ? el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => {
-    switchProjectTab("git");
-    Bus.emit("git:inspect-commit", { projectId: detail.project_id, commitHash: lc.last_als_commit || detail.commits?.[0]?.commit_hash || null, dirtyGit: Boolean(detail.dirty_git) });
-  } }, "View Diff →") : null;
+  const diffBtn = canDiff ? el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => { switchProjectTab("git"); Bus.emit("git:inspect-commit", { projectId: detail.project_id, commitHash: lc.last_als_commit || detail.commits?.[0]?.commit_hash || null, dirtyGit: Boolean(detail.dirty_git) }); } }, "View Diff →") : null;
   const relTs = fmtRelativeTime(lc.timestamp), alsTs = fmtRelativeTime(lc.last_als_timestamp);
-  banner.appendChild(el("div", { className: "latest-change-head" }, [
-    el("div", { className: "latest-change-meta" }, [el("span", { className: "chip chip-accent" }, KIND_LABELS[lc.kind] || "Latest Change"), relTs ? el("span", { className: "mono" }, relTs) : null]),
-    diffBtn,
-  ]));
-  banner.appendChild(el("p", { className: "latest-change-headline" }, lc.headline || lc.summary));
+  banner.append(
+    el("div", { className: "latest-change-head" }, [el("div", { className: "latest-change-meta" }, [el("span", { className: "chip chip-accent" }, KIND_LABELS[lc.kind] || "Latest Change"), relTs ? el("span", { className: "mono" }, relTs) : null]), diffBtn]),
+    el("p", { className: "latest-change-headline" }, lc.headline || lc.summary)
+  );
   if (Array.isArray(lc.bullets) && lc.bullets.length) banner.appendChild(el("ul", { className: "latest-change-bullets" }, lc.bullets.slice(0, 3).map((b) => el("li", {}, b))));
   if (lc.kind !== "als_save" && lc.last_als_summary) {
     banner.appendChild(el("div", { className: "latest-als-sub" }, [el("span", {}, `Last Ableton .als change: ${lc.last_als_summary}`), alsTs ? el("span", { className: "mono" }, alsTs) : null]));
@@ -212,11 +212,7 @@ async function handleAddStudioFolder() {
   let folder = await api("choose_folder").catch(() => null);
   if (!folder) {
     const inp = el("input", { type: "text", className: "set-input mono", placeholder: "~/Music/Ableton" });
-    const ok = await modal({
-      title: "Add Watched Studio Folder",
-      body: el("div", { className: "form-stack" }, [el("span", { className: "field-label" }, "Folder Path (~ supported)"), inp]),
-      buttons: [{ label: "Cancel", value: false }, { label: "Add & Scan", value: true, primary: true }],
-    });
+    const ok = await modal({ title: "Add Watched Studio Folder", body: el("div", { className: "form-stack" }, [el("span", { className: "field-label" }, "Folder Path (~ supported)"), inp]), buttons: [{ label: "Cancel", value: false }, { label: "Add & Scan", value: true, primary: true }] });
     if (!ok || !inp.value.trim()) return;
     folder = inp.value.trim();
   }
@@ -279,6 +275,7 @@ function bindShellEvents() {
   $("brand-lockup")?.addEventListener("keydown", (e) => { if (e.key === "Enter") goHome(); });
   for (const [id, mode] of [["btn-enter-board", "board"], ["btn-enter-table", "table"], ["btn-view-board", "board"], ["btn-view-table", "table"], ["btn-view-feedback", "feedback"]]) $(id)?.addEventListener("click", () => switchScreen("workspace", mode));
   for (const [id, drawer] of [["btn-watcher-pill", "watcher"], ["btn-hub-watcher", "watcher"], ["btn-demos-open", "demos"], ["btn-hub-demos", "demos"], ["btn-appearance", "appearance"], ["btn-settings", "settings"]]) $(id)?.addEventListener("click", () => openAuxDrawer(drawer));
+  for (const [id, fn] of [["btn-batch-pull", openBatchReleaseLookupModal], ["btn-hub-batch-pull", openBatchReleaseLookupModal], ["btn-combine-dups", () => openCombineDuplicatesModal()]]) $(id)?.addEventListener("click", fn);
   $("btn-hub-add-folder")?.addEventListener("click", handleAddStudioFolder);
   $("btn-shortcuts")?.addEventListener("click", openShortcutsModal);
   $("btn-scan-now")?.addEventListener("click", async () => {
@@ -286,6 +283,7 @@ function bindShellEvents() {
     try {
       const res = await api("scan_library", { force: false });
       S.projects = res.projects || S.projects;
+      if (typeof res.duplicate_count === "number") S.duplicateGroupsCount = res.duplicate_count;
       S.discoveryItems = await api("discovery_list", { state: "pending" }).catch(() => S.discoveryItems);
       syncBoardUI();
     } catch (err) { toast(`Rescan failed: ${err.message}`, { kind: "error" }); }
@@ -315,7 +313,7 @@ async function bootstrap() {
   for (const ev of ["project:open", "project:selected"]) Bus.on(ev, ({ projectId, project_id, tab } = {}) => openProjectDrawer(projectId || project_id, tab));
   Bus.on("project:refresh", refreshProjectAndBoard);
   Bus.on("projects:refresh", refreshProjectAndBoard);
-  Bus.on("projects:reload", () => refreshProjectAndBoard({}));
+  Bus.on("projects:reload", () => { refreshProjectAndBoard({}); refreshDuplicateBadge(); });
   Bus.on("watcher:update", (st) => { if (st) { S.watcher = st; updateTopbarAndHub(); } });
   Bus.on("discovery:update", (items) => { if (Array.isArray(items)) { S.discoveryItems = items; updateTopbarAndHub(); } });
   Bus.on("settings:updated", (cfg) => { if (cfg) { S.settings = cfg; applyThemeAndScale(S.settings, S.staticDefaults); updateTopbarAndHub(); } });
@@ -331,7 +329,8 @@ async function bootstrap() {
     Object.assign(S, {
       version: boot.version || S.version, appName: boot.app_name || S.appName, settings: boot.settings || {}, viewMode: boot.settings?.default_view_mode || S.viewMode,
       staticDefaults: boot.static_defaults || S.staticDefaults, projects: Array.isArray(boot.projects) ? boot.projects : [],
-      watcher: boot.watcher || S.watcher, discoveryItems: Array.isArray(boot.discovery_items) ? boot.discovery_items : [], scanning: Boolean(boot.scanning),
+      watcher: boot.watcher || S.watcher, discoveryItems: Array.isArray(boot.discovery_items) ? boot.discovery_items : [],
+      scanning: Boolean(boot.scanning), duplicateGroupsCount: Number(boot.duplicate_count || 0),
     });
     applyThemeAndScale(S.settings, S.staticDefaults);
   } catch (err) { toast(`Bootstrap error: ${err.message}`, { kind: "error" }); }

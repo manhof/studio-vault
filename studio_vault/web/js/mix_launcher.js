@@ -5,10 +5,11 @@
 
 import { api, el, fmtBytes, fmtTime } from "./api.js";
 import { Bus } from "./bus.js";
+import { openCombineDuplicatesModal } from "./duplicate_merge_ui.js";
 import { helpTip } from "./help_tips.js";
 import { playProjectBounce, promptImportBounce } from "./player.js";
 import { S } from "./state.js";
-import { toast } from "./toasts.js";
+import { modal, toast } from "./toasts.js";
 
 const DEFAULT_MIX_CUTS = [
   "Main / Original Mix", "Extended Mix", "Radio Edit", "Instrumental Mix",
@@ -171,7 +172,7 @@ export function renderMixesTab(container, detail) {
   const otherAls = versions.filter((v) => !v.is_active && !v.is_pinned);
 
   const buildPinnedRow = (v) => {
-    const alsPath = joinTilde(detail.project_dir_tilde, v.filename);
+    const alsPath = detail.als_paths_map?.[v.filename] || joinTilde(detail.project_dir_tilde, v.filename);
     const curType = v.mix_type || "Main / Original Mix";
     const opts = mixCutOpts.includes(curType) ? mixCutOpts : [curType, ...mixCutOpts];
     const typeSel = el("select", {
@@ -198,7 +199,7 @@ export function renderMixesTab(container, detail) {
   };
 
   const buildOtherRow = (v) => {
-    const alsPath = joinTilde(detail.project_dir_tilde, v.filename);
+    const alsPath = detail.als_paths_map?.[v.filename] || joinTilde(detail.project_dir_tilde, v.filename);
     return el("div", { className: "checklist-row" }, [
       el("div", { className: "form-stack", style: { flex: "1", minWidth: "0" } }, [
         el("div", { className: "pill-row" }, [el("strong", {}, v.mix_type || "Mix")]),
@@ -216,6 +217,10 @@ export function renderMixesTab(container, detail) {
   const alsChildren = [
     el("div", { className: "section-header" }, [
       el("h3", { className: "field-caption" }, [`Ableton .als Project Files (${versions.length})`, helpTip("mix_cuts_section")]),
+      el("button", {
+        type: "button", className: "ghost-btn small-btn",
+        onClick: () => openCombineDuplicatesModal({ preselectProjectId: projectId }),
+      }, "Combine With Another Track..."),
     ]),
   ];
   if (!versions.length) {
@@ -223,6 +228,42 @@ export function renderMixesTab(container, detail) {
   } else {
     if (activePinned.length) alsChildren.push(el("div", { className: "muted-meta" }, `Active & Pinned Mix Cuts (${activePinned.length})`), el("div", { className: "checklist-list" }, activePinned.map(buildPinnedRow)));
     if (otherAls.length) alsChildren.push(el("div", { className: "muted-meta" }, `Other .als Files in Folder (${otherAls.length}) — Pin active mixes to keep them at the top of this track`), el("div", { className: "checklist-list" }, otherAls.map(buildOtherRow)));
+  }
+  const mergedDirs = Array.isArray(detail.merged_project_dirs) ? detail.merged_project_dirs.filter(Boolean) : [];
+  if (mergedDirs.length > 0) {
+    alsChildren.push(
+      el("div", { className: "muted-meta" }, `Combined Sibling Project Folders (${mergedDirs.length})`),
+      el("div", { className: "checklist-list" }, mergedDirs.map((mdir) => {
+        const unmergeBtn = el("button", {
+          type: "button", className: "danger-btn small-btn",
+          onClick: async () => {
+            const ok = await modal({
+              title: "Unmerge Sibling Folder?",
+              body: `Restore "${mdir}" as its own separate track in Studio Vault without modifying files on disk?`,
+              buttons: [{ label: "Cancel", value: false }, { label: "Unmerge", value: true, danger: true }],
+            });
+            if (!ok) return;
+            unmergeBtn.disabled = true;
+            try {
+              await api("unmerge_project_dir", { primary_id: projectId, merged_dir: mdir });
+              toast(`Unmerged ${mdir}`, { kind: "ok" });
+              Bus.emit("projects:reload");
+              Bus.emit("project:refresh", { projectId });
+            } catch (err) {
+              unmergeBtn.disabled = false;
+              toast(err.message, { kind: "error" });
+            }
+          },
+        }, "Unmerge");
+        return el("div", { className: "checklist-row" }, [
+          el("span", { className: "mono checklist-text" }, mdir),
+          el("div", { className: "row-actions" }, [
+            el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => api("reveal_in_finder", { target_path: mdir }).catch((e) => toast(e.message, { kind: "error" })) }, "Finder"),
+            unmergeBtn,
+          ]),
+        ]);
+      }))
+    );
   }
 
   const sourceLabels = { managed_master: "Masters/", project_demo: "Demos/", external_bounce: "External" };

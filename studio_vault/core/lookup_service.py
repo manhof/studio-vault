@@ -25,7 +25,7 @@ _ARTWORK_EXTENSIONS: frozenset[str] = frozenset({".jpg", ".jpeg", ".png", ".webp
 
 def _download_image_fallback(url: str, dest_path: Path, timeout: float = 12.0) -> bool:
     ctx = ssl.create_default_context()
-    req = urllib.request.Request(url, headers={"User-Agent": "StudioVault/0.5.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "StudioVault/0.6.0"})
     try:
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
@@ -61,6 +61,7 @@ class LookupService:
         download_cover: bool = False,
         fill_smart_link: bool = False,
         overwrite_existing: bool = False,
+        repair_polluted: bool = True,
     ) -> dict[str, Any]:
         """Lookup and optionally apply multi-store catalog metadata for a project."""
         return enrich_single_project(
@@ -73,6 +74,7 @@ class LookupService:
             download_cover=download_cover,
             fill_smart_link=fill_smart_link,
             overwrite_existing=overwrite_existing,
+            repair_polluted=repair_polluted,
             lookup_service=self,
         )
 

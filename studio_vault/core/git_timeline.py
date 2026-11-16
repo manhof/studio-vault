@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from studio_vault.config.paths import sanitize_tilde
+from studio_vault.core.release_and_mixes import resolve_als_disk_map
 from studio_vault.core.skill_bridge import SkillBridge, ensure_git_identity
 from studio_vault.storage.json_sync import ProjectJsonSync
 from studio_vault.types import GitCommitDTO
@@ -98,12 +99,18 @@ class GitTimelineService:
         if git_dir is None or not (git_dir / ".git").exists():
             git_dir = next((c for c in (proj_dir, song_dir) if (c / ".git").exists()), None)
         target_name = (als_filename or row.get("als_file") or "").strip()
+        als_map = resolve_als_disk_map(row)
         als_path: Path | None = None
-        if target_name and (proj_dir / os.path.basename(target_name)).is_file():
-            als_path = proj_dir / os.path.basename(target_name)
-        elif proj_dir.is_dir():
-            als_cands = sorted(p for p in proj_dir.glob("*.als") if not p.name.startswith("."))
-            als_path = als_cands[0] if als_cands else None
+        if target_name:
+            t_low = target_name.lower()
+            b_low = os.path.basename(target_name).lower()
+            als_path = (
+                als_map.get(target_name)
+                or next((p for k, p in als_map.items() if k.lower() == t_low or p.name.lower() == b_low), None)
+                or ((proj_dir / os.path.basename(target_name)) if (proj_dir / os.path.basename(target_name)).is_file() else None)
+            )
+        if als_path is None:
+            als_path = next(iter(als_map.values()), None)
         return row, proj_dir, git_dir, als_path
 
     def list_commits(self, project_id: str, limit: int = 40) -> list[GitCommitDTO]:
