@@ -9,7 +9,16 @@ dist/
 .pytest_cache/
 .coverage
 .DS_Store
+Thumbs.db
 .state.json
+.plan.json
+token_tracker.json
+*.log
+.env
+.env.*
+*.local
+*.pem
+*.key
 *.db
 *.db-shm
 *.db-wal
