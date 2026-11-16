@@ -263,3 +263,74 @@ def test_spotlight_discovery_filtering_policies_and_resolutions(
     assert (cloned_dest / ".git").exists()
 
     assert svc.status()["pending_count"] == 0
+
+
+@pytest.mark.watcher
+def test_spotlight_watched_scope_dedup_timeout_backoff_and_bulk_rpcs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, als_writer: Callable[..., Path],
+) -> None:
+    import logging
+    from studio_vault.backend import AppBackend
+    from studio_vault.storage.diagnostics import SQLiteLogHandler
+
+    store = StudioStorage(tmp_path / "spot_v041.db")
+    handler = SQLiteLogHandler(store, level=logging.WARNING)
+    watcher_logger = logging.getLogger("studio_vault.watcher")
+    watcher_logger.addHandler(handler)
+    watched_dir, archive_dir = tmp_path / "WatchedStudio", tmp_path / "LegacyArchive"
+    watched_dir.mkdir(parents=True, exist_ok=True)
+    archive_dir.mkdir(parents=True, exist_ok=True)
+
+    tracked_proj = watched_dir / "Tracked Song" / "Tracked Song Project"
+    tracked_als = als_writer(tracked_proj / "Tracked Song.als", tempo=126.0)
+    (tracked_proj / "project.json").write_text('{"title": "Tracked Song", "status": "wip"}', encoding="utf-8")
+
+    untracked_proj = watched_dir / "New Idea" / "New Idea Project"
+    mixes = [als_writer(untracked_proj / fn, tempo=128.0) for fn in ("New Idea.als", "New Idea - Extended Mix.als", "New Idea - Radio Edit.als")]
+
+    stale_als = als_writer(archive_dir / "Old2020" / "Old2020.als", tempo=120.0)
+    store.upsert_discovery_item(str(stale_als), str(stale_als.parent), state="pending")
+
+    recorded_cmds: list[tuple[list[str], float]] = []
+    mode = {"timeout": False}
+    real_run = subprocess.run
+
+    def _mock_mdfind(cmd: Any, *args: Any, **kwargs: Any) -> subprocess.CompletedProcess[Any]:
+        if isinstance(cmd, (list, tuple)) and cmd and str(cmd[0]) == "/usr/bin/mdfind":
+            recorded_cmds.append(([str(c) for c in cmd], float(kwargs.get("timeout") or 0.0)))
+            if mode["timeout"]:
+                raise subprocess.TimeoutExpired(cmd, kwargs.get("timeout", 30.0))
+            return subprocess.CompletedProcess(cmd, 0, stdout="\n".join(str(p) for p in (tracked_als, *mixes, stale_als)) + "\n", stderr="")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", _mock_mdfind)
+    backend = AppBackend(store, auto_start_background=False)
+    try:
+        backend.dispatch_rpc("settings_update", {"patch": {"watched_library_dirs": [str(watched_dir)]}})
+        items = backend.dispatch_rpc("discovery_scan_now")
+        cmd_args, timeout_val = recorded_cmds[-1]
+        assert "-onlyin" in cmd_args and str(watched_dir.resolve()) in cmd_args and timeout_val == 30.0
+        assert len(items) == 1 and items[0].parent_dir_tilde == sanitize_tilde(untracked_proj.parent.resolve())
+        assert backend.dispatch_rpc("watcher_status")["spotlight"]["scope_mode"] == "watched"
+
+        mode["timeout"] = True
+        backend.dispatch_rpc("discovery_scan_now")
+        backend.dispatch_rpc("discovery_scan_now")
+        assert store.list_logs(level="WARNING") == []
+        backend.dispatch_rpc("discovery_scan_now")
+        assert len(store.list_logs(level="WARNING")) == 1
+
+        ign_res = backend.dispatch_rpc("discovery_ignore_folder", {"folder": str(untracked_proj.parent)})
+        assert ign_res["dismissed_count"] == 1 and ign_res["discovery_items"] == []
+        extra = als_writer(watched_dir / "Extra Sketch" / "Extra Sketch.als", tempo=124.0)
+        store.upsert_discovery_item(str(extra), str(extra.parent), state="pending")
+        assert backend.dispatch_rpc("discovery_dismiss_all")["dismissed_count"] == 1
+
+        mode["timeout"] = False
+        backend.dispatch_rpc("settings_update", {"patch": {"watched_library_dirs": []}})
+        st_fb = backend.dispatch_rpc("watcher_status")["spotlight"]
+        assert st_fb["scope_mode"] == "fallback" and not any("/Library" in d or "/.Trash" in d for d in st_fb["scope_dirs"])
+    finally:
+        watcher_logger.removeHandler(handler)
+        backend.shutdown()
+        store.close()

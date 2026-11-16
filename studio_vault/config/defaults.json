@@ -1,5 +1,5 @@
 {
-  "version": "0.4.0",
+  "version": "0.4.1",
   "signed_statuses": [
     "signed/unreleased",
     "signed/released"
@@ -52,6 +52,15 @@
   "pause_on_marker_hotkey": false,
   "spotlight_discovery_enabled": true,
   "spotlight_default_policy": "prompt",
+  "spotlight_timeout_sec": 30.0,
+  "spotlight_sweep_interval_sec": 180.0,
+  "spotlight_consecutive_warn_threshold": 3,
+  "spotlight_fallback_dirs": [
+    "~/Music",
+    "~/Desktop",
+    "~/Downloads",
+    "~/Documents"
+  ],
   "demo_export_dir": "~/Downloads/Studio Vault Demos",
   "demo_excluded_statuses": [
     "signed/unreleased",
@@ -74,9 +83,11 @@
   "spotlight_ignored_fragments": [
     "/.Trash/",
     "/Library/",
+    "/Ableton/User Library/",
     "/Backup/",
     "/Samples/",
     "/Ableton Project Info/",
+    "/OLD/",
     "/node_modules/",
     "/.git/"
   ],

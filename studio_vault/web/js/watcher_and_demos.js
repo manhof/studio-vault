@@ -1,6 +1,6 @@
 /**
  * Multi-root kqueue Studio Watcher control center, CLI LaunchAgent adoption,
- * Spotlight system-wide .als discovery inbox, and APFS zero-space Demo Exporter.
+ * Watched-scoped Spotlight .als discovery inbox, and APFS zero-space Demo Exporter.
  */
 
 import { api, el, fmtBytes } from "./api.js";
@@ -103,6 +103,11 @@ export async function renderWatcherDrawer(container) {
     }, "Adopt & Upgrade Watcher") : null,
   ]);
 
+  const spot = w.spotlight || {};
+  const hasWatched = roots.length > 0;
+  const scopeLabel = spot.scope_mode === "watched" || hasWatched ? "Scoped to Watched Folders" : "User Folders Fallback (30s)";
+  const scopeChip = el("span", { className: "chip chip-accent mono" }, scopeLabel);
+
   const spotEnabledChk = el("input", {
     type: "checkbox", checked: Boolean(S.settings?.spotlight_discovery_enabled ?? true),
     onChange: async () => {
@@ -121,6 +126,18 @@ export async function renderWatcherDrawer(container) {
     el("option", { value: "prompt", selected: (S.settings?.spotlight_default_policy || "prompt") === "prompt" }, "Prompt in Inbox"),
     el("option", { value: "auto_track", selected: S.settings?.spotlight_default_policy === "auto_track" }, "Auto-Track & Git Init"),
   ]);
+
+  const dismissAllBtn = S.discoveryItems.length > 0 ? el("button", {
+    type: "button", className: "ghost-btn small-btn",
+    onClick: async () => {
+      try {
+        const res = await api("discovery_dismiss_all");
+        syncProjectsAndWatcher(res);
+        toast(`Dismissed ${res.dismissed_count || 0} pending item(s)`, { kind: "info" });
+        renderWatcherDrawer(container);
+      } catch (err) { toast(err.message, { kind: "error" }); }
+    },
+  }, `Dismiss All (${S.discoveryItems.length})`) : null;
 
   const scanMacBtn = el("button", {
     type: "button", className: "ghost-btn small-btn",
@@ -149,8 +166,23 @@ export async function renderWatcherDrawer(container) {
     } catch (err) { toast(err.message, { kind: "error" }); }
   };
 
-  const inboxRows = S.discoveryItems.length
-    ? S.discoveryItems.map((item) => el("div", { className: "checklist-row" }, [
+  const ignoreFolder = async (item) => {
+    try {
+      const res = await api("discovery_ignore_folder", { folder: item.parent_dir_tilde });
+      syncProjectsAndWatcher(res);
+      toast(`Ignored folder ${res.ignored_folder || item.parent_dir_tilde}`, { kind: "info" });
+      renderWatcherDrawer(container);
+    } catch (err) { toast(err.message, { kind: "error" }); }
+  };
+
+  const MAX_INBOX_ROWS = 100;
+  const visibleItems = S.discoveryItems.slice(0, MAX_INBOX_ROWS);
+  const overflowBanner = S.discoveryItems.length > MAX_INBOX_ROWS
+    ? el("p", { className: "muted-meta mono" }, `Showing first 100 of ${S.discoveryItems.length} pending items`)
+    : null;
+
+  const inboxRows = visibleItems.length
+    ? visibleItems.map((item) => el("div", { className: "checklist-row" }, [
       el("div", { className: "form-stack", style: { flex: "1", minWidth: "0" } }, [
         el("strong", {}, item.title_guess || "Untitled .als"),
         el("span", { className: "muted-meta mono" }, item.als_path_tilde),
@@ -159,6 +191,10 @@ export async function renderWatcherDrawer(container) {
         el("button", { type: "button", className: "primary-btn small-btn", onClick: () => resolveDiscovery(item, "track_in_place") }, "Track in Place"),
         el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => resolveDiscovery(item, "move_and_track") }, "Copy to Studio Folder & Track (APFS)"),
         el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => resolveDiscovery(item, "ignore") }, "Ignore"),
+        el("button", {
+          type: "button", className: "ghost-btn small-btn", title: `Always ignore ${item.parent_dir_tilde}`,
+          onClick: () => ignoreFolder(item),
+        }, "Ignore Folder"),
       ]),
     ]))
     : [el("p", { className: "empty-hint" }, "Inbox clean — no untracked Ableton .als files awaiting review.")];
@@ -175,12 +211,19 @@ export async function renderWatcherDrawer(container) {
     ]),
     launchdSection,
     el("section", { className: "panel-section" }, [
-      el("div", { className: "section-header" }, [el("h3", {}, "Watch Any Ableton Project (Spotlight)"), scanMacBtn]),
+      el("div", { className: "section-header" }, [
+        el("div", { className: "pill-row" }, [el("h3", {}, "Spotlight .als Discovery & Inbox"), scopeChip]),
+        el("div", { className: "row-actions" }, [dismissAllBtn, scanMacBtn]),
+      ]),
       el("div", { className: "inline-form" }, [
-        el("label", { className: "checkbox-inline" }, [spotEnabledChk, "Discover .als files anywhere on Mac"]),
+        el("label", { className: "checkbox-inline" }, [
+          spotEnabledChk,
+          hasWatched ? "Discover untracked .als files in watched folders" : "Discover untracked .als files in user folders",
+        ]),
         policySel,
       ]),
       el("h4", { className: "muted-meta" }, `Untracked Projects Inbox (${S.discoveryItems.length})`),
+      overflowBanner,
       el("div", { className: "checklist-list" }, inboxRows),
     ]),
   ]));

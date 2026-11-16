@@ -28,11 +28,11 @@ _DEFAULT_IGNORED_FRAGMENTS: tuple[str, ...] = (
     "/.Trash/", "/Library/", "/Backup/", "/Samples/",
     "/Ableton Project Info/", "/node_modules/", "/.git/",
 )
-_SWEEP_INTERVAL_SEC = 60.0
+_DEFAULT_FALLBACK_DIRS: tuple[str, ...] = ("~/Music", "~/Desktop", "~/Downloads", "~/Documents")
 
 
-def _load_ignored_fragments() -> tuple[str, ...]:
-    configured = load_static_defaults().get("spotlight_ignored_fragments", [])
+def _load_ignored_fragments(defs: dict[str, Any] | None = None) -> tuple[str, ...]:
+    configured = (defs if defs is not None else load_static_defaults()).get("spotlight_ignored_fragments", [])
     merged = {f.lower() for f in _DEFAULT_IGNORED_FRAGMENTS} | {str(x).lower() for x in configured if x}
     return tuple(sorted(merged))
 
@@ -54,22 +54,22 @@ class SpotlightDiscoveryService:
     """Sweeps macOS Spotlight for untracked .als files and applies folder tracking policies."""
 
     def __init__(
-        self,
-        storage: Any,
-        skill_bridge: SkillBridge,
-        bounce_indexer: Any,
-        settings_fn: Callable[[], AppSettings],
-        watcher_hub: WatcherHub | None = None,
+        self, storage: Any, skill_bridge: SkillBridge, bounce_indexer: Any,
+        settings_fn: Callable[[], AppSettings], watcher_hub: WatcherHub | None = None,
         on_notice: Callable[[str, str, str, str | None], None] | None = None,
     ) -> None:
         self._storage, self._skill_bridge, self._bounce_indexer = storage, skill_bridge, bounce_indexer
         self._settings_fn, self._watcher_hub, self._on_notice = settings_fn, watcher_hub, on_notice
-        self._ignored_fragments = _load_ignored_fragments()
-        self._ignored_dirs = load_ignored_dir_names()
-        self._lock = threading.RLock()
-        self._stop_event = threading.Event()
+        defs = load_static_defaults()
+        self._ignored_fragments, self._ignored_dirs = _load_ignored_fragments(defs), load_ignored_dir_names()
+        self._timeout_sec = float(defs.get("spotlight_timeout_sec", 30.0))
+        self._sweep_interval_sec = float(defs.get("spotlight_sweep_interval_sec", 180.0))
+        self._warn_threshold = max(1, int(defs.get("spotlight_consecutive_warn_threshold", 3)))
+        fb_raw = defs.get("spotlight_fallback_dirs") or list(_DEFAULT_FALLBACK_DIRS)
+        self._fallback_dirs_raw = [str(d) for d in fb_raw if d and str(d).strip()]
+        self._consecutive_timeouts, self._running = 0, False
+        self._lock, self._stop_event = threading.RLock(), threading.Event()
         self._thread: threading.Thread | None = None
-        self._running = False
         self._search_root: Path | None = None
 
     def _emit_notice(self, kind: str, title: str, message: str, project_id: str | None = None) -> None:
@@ -79,27 +79,56 @@ class SpotlightDiscoveryService:
             except (OSError, RuntimeError, ValueError, TypeError) as exc:
                 logger.debug("Discovery notice callback error: %s", exc)
 
-    def _query_mdfind(self) -> list[str]:
-        scope_dir = str(self._search_root or Path.home())
-        if not os.path.isdir(scope_dir):
-            return []
-        try:
-            proc = subprocess.run(
-                ["/usr/bin/mdfind", "-onlyin", scope_dir, "kMDItemFSName == '*.als'"],
-                capture_output=True, text=True, check=False, timeout=15.0,
-            )
-            return [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()] if proc.returncode == 0 else []
-        except (OSError, subprocess.SubprocessError) as exc:
-            logger.warning("Spotlight mdfind sweep failed in %s: %s", sanitize_tilde(scope_dir), exc)
-            return []
+    def _resolve_mdfind_scopes(self, cfg: AppSettings) -> tuple[list[Path], str]:
+        if self._search_root is not None:
+            return ([self._search_root] if self._search_root.is_dir() else [], "custom")
+        watched = [w for r in cfg.watched_library_dirs if r and str(r).strip() and (w := expand_path(r)).is_dir()]
+        if watched:
+            return (watched, "watched")
+        blocked = (expand_path("~/Library"), expand_path("~/.Trash"))
+        fb = [
+            p for d in self._fallback_dirs_raw
+            if (p := expand_path(d)).is_dir() and not any(p == b or b in p.parents for b in blocked)
+        ]
+        return (fb, "fallback")
 
-    def _is_ignored_path(self, resolved_als: Path, watched_roots: list[Path]) -> bool:
+    def _query_mdfind(self, cfg: AppSettings | None = None) -> tuple[list[str], str]:
+        scope_dirs, scope_mode = self._resolve_mdfind_scopes(cfg or self._settings_fn())
+        if not scope_dirs:
+            return ([], scope_mode)
+        cmd = ["/usr/bin/mdfind", *[arg for d in scope_dirs for arg in ("-onlyin", str(d))], "kMDItemFSName == '*.als'"]
+        scope_label = ", ".join(sanitize_tilde(d) for d in scope_dirs)
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=self._timeout_sec)
+            self._consecutive_timeouts = 0
+            lines = [ln.strip() for ln in proc.stdout.splitlines() if ln.strip()] if proc.returncode == 0 else []
+            return (lines, scope_mode)
+        except subprocess.TimeoutExpired as exc:
+            self._consecutive_timeouts += 1
+            if self._consecutive_timeouts >= self._warn_threshold:
+                logger.warning(
+                    "Spotlight mdfind timed out (%dx consecutive) in [%s]: %s",
+                    self._consecutive_timeouts, scope_label, exc,
+                )
+            else:
+                logger.debug(
+                    "Transient Spotlight mdfind timeout (%d/%d) in [%s]: %s",
+                    self._consecutive_timeouts, self._warn_threshold, scope_label, exc,
+                )
+            return ([], scope_mode)
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.warning("Spotlight mdfind sweep failed in [%s]: %s", scope_label, exc)
+            return ([], scope_mode)
+
+    def _is_ignored_path(
+        self, resolved_als: Path, watched_roots: list[Path], *, ignore_watched_roots: bool = True,
+    ) -> bool:
         if resolved_als.name.startswith(".") or resolved_als.suffix.lower() != ".als" or not resolved_als.is_file():
             return True
         norm_lower = resolved_als.as_posix().lower()
         if any(frag in norm_lower for frag in self._ignored_fragments):
             return True
-        return any(resolved_als == w or w in resolved_als.parents for w in watched_roots)
+        return bool(ignore_watched_roots and any(resolved_als == w or w in resolved_als.parents for w in watched_roots))
 
     def _tracked_project_dirs(self) -> set[Path]:
         dirs: set[Path] = set()
@@ -157,14 +186,24 @@ class SpotlightDiscoveryService:
     def scan_once(self, candidate_paths: list[str] | None = None) -> list[DiscoveryItemDTO]:
         """Run one non-blocking Spotlight sweep and evaluate discovery rules."""
         cfg = self._settings_fn()
+        scope_dirs, scope_mode = self._resolve_mdfind_scopes(cfg)
+        raw_paths = self._query_mdfind(cfg)[0] if candidate_paths is None else candidate_paths
+        if scope_mode == "watched" and hasattr(self._storage, "prune_discovery_inbox"):
+            self._storage.prune_discovery_inbox(scope_dirs, self._ignored_fragments)
         watched_roots = [expand_path(r) for r in cfg.watched_library_dirs if r and str(r).strip()]
+        ignore_watched = scope_mode != "watched"
         tracked_dirs = self._tracked_project_dirs()
-        existing_states = {it.als_path_raw: it.state for it in self._storage.list_discovery_items(state=None)}
-        raw_paths = candidate_paths if candidate_paths is not None else self._query_mdfind()
+        existing_items = self._storage.list_discovery_items(state=None)
+        existing_states = {it.als_path_raw: it.state for it in existing_items}
+        seen_proj_dirs = {
+            str(p)
+            for it in existing_items
+            for p in (expand_path(it.parent_dir_tilde), expand_path(it.als_path_raw).parent)
+        }
 
         for raw in sorted(set(raw_paths)):
             als_file = expand_path(raw)
-            if self._is_ignored_path(als_file, watched_roots):
+            if self._is_ignored_path(als_file, watched_roots, ignore_watched_roots=ignore_watched):
                 continue
             if any(als_file == td or td in als_file.parents for td in tracked_dirs):
                 continue
@@ -173,10 +212,22 @@ class SpotlightDiscoveryService:
             if prev_state in ("tracked", "ignored"):
                 continue
 
-            song_folder, proj_dir, _ = resolve_project_dirs(als_file.parent, None, self._ignored_dirs)
+            matched_root = next((r for r in scope_dirs if als_file == r or r in als_file.parents), None) if scope_mode == "watched" else None
+            if scope_mode == "watched" and matched_root is None:
+                continue
+            song_folder, proj_dir, _ = resolve_project_dirs(als_file.parent, matched_root, self._ignored_dirs)
             if self._storage.get_project_by_dir(str(proj_dir)) or self._storage.get_project_by_dir(str(song_folder)):
                 tracked_dirs.update((proj_dir, song_folder))
                 continue
+            if scope_mode == "watched" and (
+                (proj_dir / "project.json").is_file() or (song_folder / "project.json").is_file()
+                or (song_folder / ".git").exists() or (proj_dir / ".git").exists()
+            ):
+                tracked_dirs.update((proj_dir, song_folder))
+                continue
+            if prev_state != "pending" and (str(proj_dir) in seen_proj_dirs or str(song_folder) in seen_proj_dirs):
+                continue
+            seen_proj_dirs.update((str(proj_dir), str(song_folder)))
 
             policy = self._policy_for_parent(song_folder, cfg)
             if policy == "ignore":
@@ -252,11 +303,11 @@ class SpotlightDiscoveryService:
                     self.scan_once()
                 except (OSError, subprocess.SubprocessError, ValueError, RuntimeError) as exc:
                     logger.warning("Periodic Spotlight discovery error: %s", exc)
-            if self._stop_event.wait(_SWEEP_INTERVAL_SEC):
+            if self._stop_event.wait(self._sweep_interval_sec):
                 break
 
     def start(self) -> None:
-        """Start background 60s Spotlight sweep daemon if discovery is enabled."""
+        """Start background Spotlight sweep daemon if discovery is enabled."""
         with self._lock:
             if not self._settings_fn().spotlight_discovery_enabled:
                 return
@@ -278,6 +329,7 @@ class SpotlightDiscoveryService:
     def status(self) -> dict[str, Any]:
         """Return Spotlight discovery configuration and pending inbox summary."""
         cfg = self._settings_fn()
+        scope_dirs, scope_mode = self._resolve_mdfind_scopes(cfg)
         with self._lock:
             running = bool(self._running and self._thread is not None and self._thread.is_alive())
         return {
@@ -285,4 +337,7 @@ class SpotlightDiscoveryService:
             "running": running,
             "pending_count": len(self._storage.list_discovery_items(state="pending")),
             "default_policy": str(cfg.spotlight_default_policy),
+            "scope_mode": scope_mode,
+            "scope_dirs": [sanitize_tilde(d) for d in scope_dirs],
+            "timeout_sec": self._timeout_sec,
         }

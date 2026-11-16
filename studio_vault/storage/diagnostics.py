@@ -141,21 +141,11 @@ class DiagnosticStorageMixin:
         self.kv_set("window_layout", to_wire(layout))
 
     def log_event(
-        self,
-        level: str,
-        module: str,
-        message: str,
-        exc_type: str | None = None,
-        tb: str | None = None,
-        context: dict | None = None,
+        self, level: str, module: str, message: str,
+        exc_type: str | None = None, tb: str | None = None, context: dict | None = None,
     ) -> None:
-        ctx_json = (
-            sanitize_log_text(json.dumps(to_wire(context), ensure_ascii=False))
-            if context is not None
-            else None
-        )
-        clean_msg = sanitize_log_text(str(message)) or ""
-        clean_tb = sanitize_log_text(tb)
+        ctx_json = sanitize_log_text(json.dumps(to_wire(context), ensure_ascii=False)) if context is not None else None
+        clean_msg, clean_tb = sanitize_log_text(str(message)) or "", sanitize_log_text(tb)
         with self.transaction():  # type: ignore[attr-defined]
             cur = self._conn.execute(
                 "INSERT INTO app_logs (created_at, level, module, message, exception_type, traceback, context_json) "
@@ -255,18 +245,13 @@ class DiagnosticStorageMixin:
         return self.db_stats()
 
     def upsert_discovery_item(
-        self,
-        als_path: str,
-        parent_dir: str,
-        detected_via: str = "spotlight",
-        state: str = "pending",
+        self, als_path: str, parent_dir: str, detected_via: str = "spotlight", state: str = "pending",
     ) -> DiscoveryItemDTO | None:
         if not als_path or not str(als_path).strip():
             return None
         norm_state = state if state in _DISCOVERY_STATES else "pending"
         als_resolved = str(expand_path(als_path))
         parent_resolved = str(expand_path(parent_dir)) if parent_dir else str(Path(als_resolved).parent)
-        now_iso = utc_now_iso()
         with self.transaction():  # type: ignore[attr-defined]
             existing = self._conn.execute(
                 "SELECT * FROM discovery_inbox WHERE als_path = ?;", (als_resolved,)
@@ -278,23 +263,18 @@ class DiagnosticStorageMixin:
                 "VALUES (?, ?, ?, ?, ?) ON CONFLICT(als_path) DO UPDATE SET "
                 "parent_dir = excluded.parent_dir, detected_via = excluded.detected_via, "
                 "state = excluded.state, detected_at = excluded.detected_at;",
-                (als_resolved, parent_resolved, str(detected_via), norm_state, now_iso),
+                (als_resolved, parent_resolved, str(detected_via), norm_state, utc_now_iso()),
             )
-            row = self._conn.execute(
-                "SELECT * FROM discovery_inbox WHERE als_path = ?;", (als_resolved,)
-            ).fetchone()
+            row = self._conn.execute("SELECT * FROM discovery_inbox WHERE als_path = ?;", (als_resolved,)).fetchone()
         return _row_to_discovery_dto(row) if row is not None else None
 
     def list_discovery_items(self, state: str | None = "pending") -> list[DiscoveryItemDTO]:
         with self._lock:
             if state is None:
-                rows = self._conn.execute(
-                    "SELECT * FROM discovery_inbox ORDER BY detected_at DESC;"
-                ).fetchall()
+                rows = self._conn.execute("SELECT * FROM discovery_inbox ORDER BY detected_at DESC;").fetchall()
             else:
                 rows = self._conn.execute(
-                    "SELECT * FROM discovery_inbox WHERE state = ? ORDER BY detected_at DESC;",
-                    (str(state),),
+                    "SELECT * FROM discovery_inbox WHERE state = ? ORDER BY detected_at DESC;", (str(state),),
                 ).fetchall()
         return [_row_to_discovery_dto(r) for r in rows]
 
@@ -308,3 +288,50 @@ class DiagnosticStorageMixin:
                 (state, als_resolved, str(als_path)),
             )
             return bool(cur.rowcount and cur.rowcount > 0)
+
+    def prune_discovery_inbox(
+        self, allowed_roots: list[Path] | None = None, ignored_fragments: tuple[str, ...] = (),
+    ) -> int:
+        roots = [expand_path(r) for r in (allowed_roots or [])]
+        frags = tuple(f.lower() for f in ignored_fragments if f)
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT als_path, parent_dir FROM discovery_inbox WHERE state = 'pending' ORDER BY detected_at ASC;"
+            ).fetchall()
+        to_delete: list[str] = []
+        seen_parents: set[str] = set()
+        for row in rows:
+            als_raw, parent_raw = str(row["als_path"]), str(row["parent_dir"])
+            als_file = expand_path(als_raw)
+            parent_key = str(expand_path(parent_raw)) if parent_raw else str(als_file.parent)
+            outside = bool(roots) and not any(als_file == r or r in als_file.parents for r in roots)
+            frag_hit = bool(frags) and any(f in als_file.as_posix().lower() for f in frags)
+            if outside or frag_hit or not als_file.is_file() or parent_key in seen_parents:
+                to_delete.append(als_raw)
+            else:
+                seen_parents.add(parent_key)
+        if not to_delete:
+            return 0
+        deleted = 0
+        with self.transaction():  # type: ignore[attr-defined]
+            for als_raw in to_delete:
+                cur = self._conn.execute(
+                    "DELETE FROM discovery_inbox WHERE als_path = ? AND state = 'pending';", (als_raw,),
+                )
+                deleted += int(cur.rowcount or 0)
+        return deleted
+
+    def dismiss_pending_discovery(self, parent_prefix: str | None = None) -> int:
+        with self.transaction():  # type: ignore[attr-defined]
+            if not parent_prefix or not str(parent_prefix).strip():
+                cur = self._conn.execute("UPDATE discovery_inbox SET state = 'ignored' WHERE state = 'pending';")
+            else:
+                base = str(expand_path(parent_prefix)).rstrip("/")
+                slash = base + "/"
+                plen = len(slash)
+                cur = self._conn.execute(
+                    "UPDATE discovery_inbox SET state = 'ignored' WHERE state = 'pending' "
+                    "AND (parent_dir = ? OR SUBSTR(parent_dir, 1, ?) = ? OR SUBSTR(als_path, 1, ?) = ?);",
+                    (base, plen, slash, plen, slash),
+                )
+            return int(cur.rowcount if cur.rowcount is not None and cur.rowcount >= 0 else 0)

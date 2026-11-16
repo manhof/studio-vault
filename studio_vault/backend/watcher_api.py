@@ -152,7 +152,44 @@ class WatcherApiMixin:
 
     def api_discovery_list(self, state: str | None = "pending") -> list[DiscoveryItemDTO]:
         clean_state = None if state in ("all", "") else state
+        if clean_state == "pending" and self._settings.watched_library_dirs:
+            watched = [
+                w for r in self._settings.watched_library_dirs
+                if r and str(r).strip() and (w := expand_path(r)).is_dir()
+            ]
+            if watched:
+                spot = self._ensure_spotlight_discovery()  # type: ignore[attr-defined]
+                frags = spot._ignored_fragments if spot is not None else ()
+                self.storage.prune_discovery_inbox(watched, frags)
         return _sanitize_discovery_items(self.storage.list_discovery_items(state=clean_state))
+
+    def api_discovery_ignore_folder(self, folder: str) -> dict[str, Any]:
+        if not folder or not str(folder).strip():
+            raise ValueError("Folder path is required.")
+        resolved = expand_path(folder)
+        tilde_folder = sanitize_tilde(resolved).rstrip("/") or "/"
+        self._settings.discovery_folder_rules[tilde_folder] = "ignore"
+        self._settings = self.storage.save_settings(self._settings)
+        dismissed = self.storage.dismiss_pending_discovery(parent_prefix=str(resolved))
+        items = self.api_discovery_list("pending")
+        return {
+            "ok": True,
+            "ignored_folder": tilde_folder,
+            "dismissed_count": dismissed,
+            "settings": self._settings.to_dict(),
+            "watcher": self.api_watcher_status(),
+            "discovery_items": items,
+        }
+
+    def api_discovery_dismiss_all(self) -> dict[str, Any]:
+        dismissed = self.storage.dismiss_pending_discovery()
+        items = self.api_discovery_list("pending")
+        return {
+            "ok": True,
+            "dismissed_count": dismissed,
+            "watcher": self.api_watcher_status(),
+            "discovery_items": items,
+        }
 
     def api_discovery_resolve(
         self,
