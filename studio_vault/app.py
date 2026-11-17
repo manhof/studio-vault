@@ -162,20 +162,26 @@ def _snapshot_window_layout(window: Any, fallback: WindowLayout) -> WindowLayout
 
 
 def run_app(argv: list[str] | None = None) -> int:
-    """Bootstrap Studio Vault in native macOS pywebview mode or foreground --dev server mode."""
+    """Bootstrap Studio Vault in native macOS pywebview, --dev, or headless --api-only mode."""
     parser = argparse.ArgumentParser(prog="studio-vault", description=APP_NAME)
     parser.add_argument("--dev", action="store_true", help="Serve HTTP UI in foreground without GUI")
-    parser.add_argument("--port", type=int, default=0, help="Loopback HTTP port (0 = ephemeral)")
+    parser.add_argument("--api-only", action="store_true", help="Serve read-only /v1 Local API in foreground without GUI")
+    parser.add_argument("--port", type=int, default=0, help="Loopback HTTP port (0 = default/ephemeral)")
     parser.add_argument("--debug", action="store_true", help="Enable verbose logging & WebInspector")
     args = parser.parse_args(argv)
 
     debug = _is_debug_enabled(args.debug)
     root_logger = _configure_logging(debug)
+    db_path = default_db_path()
+
+    if args.api_only:
+        from studio_vault.local_api_runtime import run_headless_readonly_api
+
+        return run_headless_readonly_api(db_path, port_override=args.port)
 
     from studio_vault.backend import AppBackend
     from studio_vault.storage import StudioStorage
 
-    db_path = default_db_path()
     storage = StudioStorage(db_path)
     sql_handler = _attach_sqlite_log_handler(root_logger, storage)
     backend = AppBackend(storage)

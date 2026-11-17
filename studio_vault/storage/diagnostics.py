@@ -113,7 +113,8 @@ class DiagnosticStorageMixin:
         if isinstance(stored, dict):
             return AppSettings.from_dict(stored)
         seeded = build_seeded_settings()
-        self.kv_set("settings", seeded.to_dict())
+        if not getattr(self, "read_only", False):
+            self.kv_set("settings", seeded.to_dict())
         return seeded
 
     def save_settings(self, settings: AppSettings) -> AppSettings:
@@ -238,6 +239,8 @@ class DiagnosticStorageMixin:
         }
 
     def vacuum_db(self) -> dict[str, Any]:
+        if getattr(self, "read_only", False):
+            raise sqlite3.OperationalError("attempt to write a readonly database")
         with self._lock:
             if not self._is_memory:
                 self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE);")

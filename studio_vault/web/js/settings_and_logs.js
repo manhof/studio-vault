@@ -7,6 +7,7 @@ import { api, el, fmtBytes } from "./api.js";
 import { renderKeychainQuickCard } from "./batch_lookup_modal.js";
 import { Bus } from "./bus.js";
 import { renderMaintenanceActions } from "./library_maintenance.js";
+import { renderLocalApiSection } from "./local_api_ui.js";
 import { renderSongstatsConnectBar } from "./songstats_and_art_ui.js";
 import { S } from "./state.js";
 import { toast } from "./toasts.js";
@@ -65,19 +66,22 @@ export async function renderSettingsDrawer(container) {
   let logLevel = "all";
   let currentLogs = [];
   let dbStats = null;
+  let localApiStatus = null;
   let credStatus = { songstats_configured: false, spotify_configured: false, odesli_configured: false };
 
   try {
-    const [freshSettings, stats, logs, creds] = await Promise.all([
+    const [freshSettings, stats, logs, creds, apiSt] = await Promise.all([
       api("settings_get"),
       api("db_diagnostics"),
       api("logs_list", { limit: 200, level: "all" }),
       api("catalog_credentials_status").catch(() => ({})),
+      api("local_api_status").catch(() => null),
     ]);
     S.settings = freshSettings || S.settings;
     dbStats = stats;
     currentLogs = Array.isArray(logs) ? logs : [];
     credStatus = { ...credStatus, ...(creds || {}) };
+    localApiStatus = apiSt;
   } catch (err) {
     toast(`Diagnostics warning: ${err.message}`, { kind: "warn" });
   }
@@ -232,6 +236,7 @@ export async function renderSettingsDrawer(container) {
       renderKeychainQuickCard(credStatus),
       renderMaintenanceActions(),
     ]),
+    renderLocalApiSection(localApiStatus, copyClipboard),
     el("section", { className: "panel-section" }, [
       el("div", { className: "section-header" }, [el("h3", {}, "Database Diagnostics"), vacuumBtn]),
       dbHost,

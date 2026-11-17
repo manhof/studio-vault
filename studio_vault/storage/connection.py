@@ -36,10 +36,11 @@ def _is_memory_spec(raw_spec: str) -> bool:
 class StorageConnectionBase:
     """Thread-safe SQLite connection manager with WAL pragmas and savepoints."""
 
-    def __init__(self, db_path: str | Path | None = None) -> None:
+    def __init__(self, db_path: str | Path | None = None, read_only: bool = False) -> None:
         self._lock = threading.RLock()
         self._tx_depth = 0
         self._closed = False
+        self.read_only = bool(read_only)
 
         if db_path is None:
             resolved = default_db_path()
@@ -56,7 +57,13 @@ class StorageConnectionBase:
         use_uri = str(db_path or "").startswith("file:")
         if not self._is_memory and not use_uri:
             db_file = Path(self._db_path_raw)
-            db_file.parent.mkdir(parents=True, exist_ok=True)
+            if self.read_only:
+                if not db_file.is_file():
+                    raise FileNotFoundError(
+                        f"Studio Vault database not found: {sanitize_tilde(self._db_path_raw)}"
+                    )
+            else:
+                db_file.parent.mkdir(parents=True, exist_ok=True)
 
         self._conn = sqlite3.connect(
             str(db_path) if use_uri else self._db_path_raw,
@@ -68,7 +75,7 @@ class StorageConnectionBase:
         self._conn.row_factory = sqlite3.Row
         self._apply_pragmas()
 
-        if not self._is_memory and not use_uri:
+        if not self._is_memory and not use_uri and not self.read_only:
             self._enforce_permissions(Path(self._db_path_raw))
 
     @property
@@ -80,6 +87,10 @@ class StorageConnectionBase:
 
     def _apply_pragmas(self) -> None:
         with self._lock:
+            if self.read_only:
+                self._conn.execute("PRAGMA busy_timeout=5000;")
+                self._conn.execute("PRAGMA query_only=ON;")
+                return
             self._conn.execute("PRAGMA journal_mode=WAL;")
             self._conn.execute("PRAGMA foreign_keys=ON;")
             self._conn.execute("PRAGMA busy_timeout=5000;")
@@ -98,6 +109,8 @@ class StorageConnectionBase:
     @contextmanager
     def transaction(self) -> Iterator[sqlite3.Connection]:
         """Execute statements atomically under RLock with nested savepoint support."""
+        if self.read_only:
+            raise sqlite3.OperationalError("attempt to write a readonly database")
         with self._lock:
             depth = self._tx_depth
             sp_name = f"sv_sp_{depth}"

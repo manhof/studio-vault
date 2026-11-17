@@ -50,8 +50,10 @@ class DoctorService:
         self._storage = storage
         self._skill_bridge = skill_bridge
 
-    def check_project(self, project_id: str, als_filename: str | None = None) -> dict[str, Any]:
-        """Inspect active or specified .als file and persist sanitized health report."""
+    def check_project(
+        self, project_id: str, als_filename: str | None = None, persist: bool = True
+    ) -> dict[str, Any]:
+        """Inspect active or specified .als file and optionally persist sanitized health report."""
         row = self._storage.get_project_row(project_id)
         if row is None:
             raise KeyError(f"Project not found: {project_id}")
@@ -88,10 +90,11 @@ class DoctorService:
         report["project_id"] = project_id
         report["checked_at"] = datetime.now(tz=timezone.utc).isoformat()
         health_status = str(report.get("status") or "unknown")
-        self._storage.update_project_health(project_id, health_status, report)
+        if persist and not getattr(self._storage, "read_only", False):
+            self._storage.update_project_health(project_id, health_status, report)
         return report
 
-    def get_cached_health(self, project_id: str) -> dict[str, Any]:
+    def get_cached_health(self, project_id: str, allow_refresh: bool = True) -> dict[str, Any]:
         """Return cached SQLite health payload, auto-healing stale pre-v2 critical plugin caches."""
         row = self._storage.get_project_row(project_id)
         if row is None:
@@ -104,7 +107,13 @@ class DoctorService:
         except (TypeError, ValueError):
             schema_ver = 0
         plug_info = cached.get("plugins") if isinstance(cached.get("plugins"), dict) else {}
-        if cached.get("status") == "critical" and schema_ver < 2 and bool(plug_info.get("missing_list")):
+        if (
+            allow_refresh
+            and not getattr(self._storage, "read_only", False)
+            and cached.get("status") == "critical"
+            and schema_ver < 2
+            and bool(plug_info.get("missing_list"))
+        ):
             try:
                 return self.check_project(project_id)
             except (FileNotFoundError, ValueError, KeyError, OSError) as exc:

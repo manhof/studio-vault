@@ -1,15 +1,16 @@
-# Studio Vault (`v0.7.2`)
+# Studio Vault (`v1.0.0`)
 
-**Version**: `0.7.2`  
+**Version**: `1.0.0`  
 **Bundle Identifier**: `com.studiovault.app`  
 **Platform**: macOS 13+ (Apple Silicon & Intel, Cocoa `WKWebView` + SQLite WAL + Vanilla ES Modules)
 
-**Studio Vault** is a standalone native macOS desktop application for version-controlling **Ableton Live (`.als`)** sessions, organizing tracks across a 10-stage studio production pipeline, auditioning WAV/AIFF/FLAC/MP3 studio bounces on a 60fps Retina waveform player, and capturing `@ MM:SS` timestamped mix feedback synchronized directly into each song's Git-tracked `project.json`.
+**Studio Vault** is a standalone native macOS desktop application for version-controlling **Ableton Live (`.als`)** sessions, organizing tracks across a 10-stage studio production pipeline, auditioning WAV/AIFF/FLAC/MP3 studio bounces on a 60fps Retina waveform player, capturing `@ MM:SS` timestamped mix feedback synchronized directly into each song's Git-tracked `project.json`, and exposing a strictly read-only `/v1` local REST API for external tools and scripts.
 
 ---
 
 ## Key Capabilities
 
+- **Local Read-Only `/v1` REST API & Headless `--api-only` Mode (`v1.0.0`)**: Exposes `http://127.0.0.1:48770/v1` and `/v1/openapi.json` (OpenAPI 3.1.0) while Studio Vault is running—or standalone via `--api-only`—backed by `GET`/`HEAD`-only HTTP enforcement (`405` on writes), browser `Origin`/`Host` blocking (`403`), optional Keychain Bearer tokens, and SQLite `PRAGMA query_only = ON`.
 - **Deep Plugin Health Scanner & Drawer Header Folder Rename (`v0.7.2`)**: Recursively inspects macOS AU (`.component` `Info.plist` FourCC `AudioComponents`), VST3 (`moduleinfo.json` 32-hex CIDs), VST, and read-only `Live-plugins-*.db` catalogs without slow `auval`; scans plugins across arbitrarily nested Ableton Racks; auto-refreshes stale pre-`v0.7.2` critical plugin caches; renders `Name [FORMAT]`, cross-format availability hints, and collapsible installed plugin chips (`git_and_doctor.js`); and surfaces a 1-click **`Rename Folder…`** button in the Drawer Header whenever a dedicated song folder differs from its `Title`.
 
 - **Safe Folder & Title Rename Sync, `.als` `Vxx`/Lock, External Bounce Watch & Zebra Shading (`v0.7.1`)**: Automatically promotes highest `-Vxx` iterations and title-matching Main Mix `.als` files while locking manual selections (`active_als_locked`); migrates Finder-renamed folders (`artwork_thumbs`/`git_commits_cache`) and prunes deleted rows on scan; supports 1-click **Rename Folder on Disk** (`rename_project_folder`, guarded against shared EP/library roots) with Git/note/bounce preservation; matches `(Formerly ...)` and `previous_titles` external bounces via live `kqueue` watches; and adds toggleable **Alternating Row & Card Shading** (`alternating_rows`).
@@ -50,6 +51,17 @@ The launcher bootstraps `.venv` via `/usr/bin/python3` if missing, installs `req
 ```
 
 Prints the token-authenticated loopback URL (`http://127.0.0.1:8770/?t=<SESSION_TOKEN>`) for browser inspection while preserving strict `X-Vault-Token` and `Host` DNS-rebinding protections.
+
+### 3. Local Read-Only REST API (`/v1`) & Headless Mode
+
+While Studio Vault is open (or standalone via `.venv/bin/python main.py --api-only --port 48770`), external scripts can query `GET` endpoints on `http://127.0.0.1:48770/v1` (discovery manifest: `~/Library/Application Support/Studio Vault/local_api.json`):
+
+```zsh
+curl -s http://127.0.0.1:48770/v1/health | python3 -m json.tool
+curl -s "http://127.0.0.1:48770/v1/projects?status=ready%20to%20send&limit=25"
+# When Keychain Bearer auth is enabled in Settings:
+curl -s -H "Authorization: Bearer <LOCAL_API_TOKEN>" http://127.0.0.1:48770/v1/openapi.json
+```
 
 ---
 
@@ -128,3 +140,4 @@ NOTARY_PROFILE="<KEYCHAIN_NOTARY_PROFILE>" \
 - Songstats MCP OAuth, multi-SoundCloud, bootleg isolation & cover repair archive (`v0.7.0`): [docs/plans/archive/08_songstats_mcp_multi_sc_and_cover_repair.md](./docs/plans/archive/08_songstats_mcp_multi_sc_and_cover_repair.md)
 - Title/folder rename sync, `.als` `Vxx`/lock, external bounce watch & zebra shading archive (`v0.7.1`): [docs/plans/archive/09_rename_sync_and_zebra_shading.md](./docs/plans/archive/09_rename_sync_and_zebra_shading.md)
 - Deep AU/VST3/VST plugin health scanner & Drawer Header folder rename shortcut (`v0.7.2`): [docs/plans/archive/10_doctor_plugins_and_folder_rename_ux.md](./docs/plans/archive/10_doctor_plugins_and_folder_rename_ux.md)
+- Local Read-Only `/v1` REST API, OpenAPI 3.1.0 & `--api-only` mode (`v1.0.0`): [docs/plans/archive/11_v1_local_readonly_api.md](./docs/plans/archive/11_v1_local_readonly_api.md)

@@ -36,7 +36,7 @@ _SPOTIFY_LOCK, _SPOTIFY_CACHE = threading.Lock(), {"token": "", "expires_at": 0.
 
 class KeychainSecrets:
     """macOS Keychain credential storage for optional catalog API keys."""
-    SERVICE_NAME, ACCOUNTS = "com.studiovault.app.catalog", ("spotify_client_id", "spotify_client_secret", "odesli_api_key", "songstats_client_id", "songstats_access_token", "songstats_refresh_token", "songstats_api_key")
+    SERVICE_NAME, ACCOUNTS = "com.studiovault.app.catalog", ("spotify_client_id", "spotify_client_secret", "odesli_api_key", "songstats_client_id", "songstats_access_token", "songstats_refresh_token", "songstats_api_key", "local_api_token")
     _store_override: dict[str, str] | None = None
 
     @staticmethod

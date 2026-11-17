@@ -22,8 +22,13 @@ class StudioStorage(
 ):
     """Thread-safe SQLite WAL repository composing all Studio Vault domain mixins."""
 
-    def __init__(self, db_path: str | Path | None = None) -> None:
-        super().__init__(db_path=db_path)
+    def __init__(self, db_path: str | Path | None = None, read_only: bool = False) -> None:
+        super().__init__(db_path=db_path, read_only=read_only)
+        if self.read_only:
+            with self._lock:
+                row = self._conn.execute("PRAGMA user_version;").fetchone()
+            self.schema_version = int(row[0]) if row else 0
+            return
         self.schema_version = apply_migrations(self._conn, self._lock)
         if not self._is_memory and not str(db_path or "").startswith("file:"):
             self._enforce_permissions(Path(self._db_path_raw))

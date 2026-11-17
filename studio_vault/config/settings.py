@@ -90,6 +90,16 @@ def _clean_http_url_list(raw: Any) -> list[str]:
     return out
 
 
+def _clean_api_port(raw: Any, default: int = 48770) -> int:
+    try:
+        port = int(raw)
+    except (TypeError, ValueError):
+        return default
+    if port == 0 or (1024 <= port <= 65535):
+        return port
+    return default
+
+
 @dataclass
 class AppSettings:
     """User-configurable settings stored portably with ~-sanitized paths."""
@@ -118,6 +128,9 @@ class AppSettings:
     base_font_px: int = 16
     theme_preset: str = "high_contrast_dark"
     alternating_rows: bool = True
+    local_api_enabled: bool = True
+    local_api_port: int = 48770
+    local_api_require_token: bool = False
     custom_colors: dict[str, str] = field(default_factory=dict)
     status_colors: dict[str, str] = field(default_factory=dict)
 
@@ -199,6 +212,9 @@ class AppSettings:
             base_font_px=font_px,
             theme_preset=preset,
             alternating_rows=bool(merged.get("alternating_rows", True)),
+            local_api_enabled=bool(merged.get("local_api_enabled", True)),
+            local_api_port=_clean_api_port(merged.get("local_api_port", seeded.local_api_port), default=seeded.local_api_port),
+            local_api_require_token=bool(merged.get("local_api_require_token", False)),
             custom_colors=_clean_hex_map(merged.get("custom_colors"), _CUSTOM_COLOR_KEYS),
             status_colors=_clean_hex_map(merged.get("status_colors"), status_keys or None),
         )
@@ -271,4 +287,7 @@ def build_seeded_settings() -> AppSettings:
         base_font_px=int(defs.get("base_font_px", 16)),
         theme_preset=str(defs.get("theme_preset", "high_contrast_dark")),
         alternating_rows=bool(defs.get("alternating_rows", True)),
+        local_api_enabled=bool(defs.get("local_api_enabled", True)),
+        local_api_port=_clean_api_port(defs.get("local_api_port", 48770)),
+        local_api_require_token=bool(defs.get("local_api_require_token", False)),
     )

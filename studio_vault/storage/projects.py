@@ -225,7 +225,7 @@ class ProjectStorageMixin:
         prim, aliases = (cfg.primary_artist.strip() if cfg else ""), (tuple(cfg.primary_artist_aliases) if cfg else ())
         if cfg is not None and not prim and credit_rows and (inferred := infer_primary_artist_from_rows(credit_rows)):
             prim = cfg.primary_artist = inferred
-            if callable(save_cfg := getattr(self, "save_settings", None)):
+            if not getattr(self, "read_only", False) and callable(save_cfg := getattr(self, "save_settings", None)):
                 save_cfg(cfg)
         sib_map = build_sibling_credit_map(credit_rows)
 

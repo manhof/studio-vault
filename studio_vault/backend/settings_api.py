@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import threading
 from collections import deque
 from typing import TYPE_CHECKING, Any
@@ -9,6 +10,8 @@ from typing import TYPE_CHECKING, Any
 from studio_vault.config.settings import AppSettings
 from studio_vault.core.songstats_mcp import SONGSTATS_OAUTH
 from studio_vault.core.store_connectors import KeychainSecrets
+from studio_vault.local_api import resolve_local_api_token
+from studio_vault.local_api_runtime import LocalApiController
 from studio_vault.platform import open_external_url
 from studio_vault.types import AppNotice
 
@@ -25,6 +28,7 @@ class SettingsApiMixin:
     _lock: threading.RLock
     _active_project_id: str | None
     git_queue: GitSyncQueue
+    local_api: LocalApiController
 
     def api_settings_get(self) -> dict[str, Any]:
         if not self._settings.primary_artist:
@@ -44,10 +48,28 @@ class SettingsApiMixin:
         prev_watched = list(self._settings.watched_library_dirs)
         prev_watcher_en = bool(self._settings.watcher_enabled)
         prev_spot_en = bool(self._settings.spotlight_discovery_enabled)
+        prev_api = (
+            bool(self._settings.local_api_enabled),
+            int(self._settings.local_api_port),
+            bool(self._settings.local_api_require_token),
+        )
 
         merged = {**self._settings.to_dict(), **updates}
         self._settings = self.storage.save_settings(AppSettings.from_dict(merged))
         self.git_queue.set_debounce_sec(float(self._settings.git_note_debounce_sec))
+
+        one_time_token = ""
+        if self._settings.local_api_require_token and not resolve_local_api_token():
+            one_time_token = secrets.token_urlsafe(32)
+            KeychainSecrets.set_secret("local_api_token", one_time_token)
+
+        cur_api = (
+            bool(self._settings.local_api_enabled),
+            int(self._settings.local_api_port),
+            bool(self._settings.local_api_require_token),
+        )
+        if hasattr(self, "local_api") and (cur_api != prev_api or self.local_api.is_running):
+            self.local_api.sync()
 
         hub = self._ensure_watcher_hub()  # type: ignore[attr-defined]
         if hub is not None:
@@ -66,7 +88,29 @@ class SettingsApiMixin:
             else:
                 spot.stop()
 
-        return self._settings.to_dict()
+        result = self._settings.to_dict()
+        if one_time_token:
+            result["local_api_one_time_token"] = one_time_token
+        return result
+
+    def api_local_api_status(self) -> dict[str, Any]:
+        return self.local_api.status()
+
+    def api_local_api_token_rotate(self) -> dict[str, Any]:
+        tok = secrets.token_urlsafe(32)
+        KeychainSecrets.set_secret("local_api_token", tok)
+        if hasattr(self, "local_api") and self.local_api.is_running:
+            self.local_api.sync()
+        return {"ok": True, "token": tok, **self.local_api.status()}
+
+    def api_local_api_token_clear(self) -> dict[str, Any]:
+        KeychainSecrets.delete_secret("local_api_token")
+        if self._settings.local_api_require_token:
+            merged = {**self._settings.to_dict(), "local_api_require_token": False}
+            self._settings = self.storage.save_settings(AppSettings.from_dict(merged))
+        if hasattr(self, "local_api") and self.local_api.is_running:
+            self.local_api.sync()
+        return {"ok": True, **self.local_api.status()}
 
     def api_poll_notices(self) -> list[AppNotice]:
         with self._lock:

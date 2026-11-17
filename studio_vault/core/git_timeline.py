@@ -113,22 +113,44 @@ class GitTimelineService:
             als_path = next(iter(als_map.values()), None)
         return row, proj_dir, git_dir, als_path
 
-    def list_commits(self, project_id: str, limit: int = 40) -> list[GitCommitDTO]:
-        """List recent Git commits for a project, caching parsed bullets in SQLite."""
-        _, _, git_dir, _ = self._resolve_repo_and_als(project_id)
-        if git_dir is None:
+    def _cached_commits_fallback(self, project_id: str, limit: int) -> list[GitCommitDTO]:
+        getter = getattr(self._storage, "get_cached_git_commits", None)
+        if not callable(getter):
             return []
+        cached = getter(project_id) or []
+        return [
+            GitCommitDTO(
+                commit_hash=str(c.get("commit_hash") or ""),
+                short_hash=str(c.get("short_hash") or str(c.get("commit_hash") or "")[:7]),
+                committed_at=str(c.get("committed_at") or ""),
+                author=str(c.get("author") or ""),
+                subject=sanitize_tilde(str(c.get("subject") or "")),
+                body=sanitize_tilde(str(c.get("body") or "")),
+                commit_kind=str(c.get("commit_kind") or "other"),
+                bullets=tuple(sanitize_tilde(str(b)) for b in (c.get("bullets") or ())),
+            )
+            for c in cached[: max(1, min(250, int(limit)))]
+        ]
+
+    def list_commits(
+        self, project_id: str, limit: int = 40, persist_cache: bool = True
+    ) -> list[GitCommitDTO]:
+        """List recent Git commits for a project, optionally caching parsed bullets in SQLite."""
+        _, _, git_dir, _ = self._resolve_repo_and_als(project_id)
+        safe_limit = max(1, min(250, int(limit)))
+        if git_dir is None:
+            return [] if persist_cache else self._cached_commits_fallback(project_id, safe_limit)
         fmt = "%H%x1f%h%x1f%aI%x1f%an%x1f%s%x1f%b%x1e"
         try:
             res = subprocess.run(
-                ["git", "-C", str(git_dir), "log", f"-n{max(1, min(250, int(limit)))}", f"--format={fmt}"],
+                ["git", "-C", str(git_dir), "log", f"-n{safe_limit}", f"--format={fmt}"],
                 capture_output=True, text=True, check=False, timeout=10.0,
             )
             if res.returncode != 0 or not res.stdout.strip():
-                return []
+                return [] if persist_cache else self._cached_commits_fallback(project_id, safe_limit)
         except (OSError, subprocess.SubprocessError) as exc:
             logger.warning("git log failed in %s: %s", sanitize_tilde(git_dir), exc)
-            return []
+            return [] if persist_cache else self._cached_commits_fallback(project_id, safe_limit)
 
         commits: list[GitCommitDTO] = []
         for chunk in res.stdout.split("\x1e"):
@@ -142,7 +164,11 @@ class GitTimelineService:
                 author=author.strip(), subject=clean_subj, body=clean_body,
                 commit_kind=_classify_commit_kind(clean_subj), bullets=_extract_bullets(clean_body),
             ))
-        if hasattr(self._storage, "cache_git_commits"):
+        if (
+            persist_cache
+            and not getattr(self._storage, "read_only", False)
+            and hasattr(self._storage, "cache_git_commits")
+        ):
             self._storage.cache_git_commits(project_id, commits)
         return commits
 

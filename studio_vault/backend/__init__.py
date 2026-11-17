@@ -30,6 +30,7 @@ from studio_vault.core import (
     LookupService,
     SkillBridge,
 )
+from studio_vault.local_api_runtime import LocalApiController
 from studio_vault.platform import open_external_url, open_in_ableton_live, reveal_in_macos_finder
 from studio_vault.storage import GitSyncQueue, StudioStorage, utc_now_iso
 from studio_vault.types import AppNotice
@@ -73,6 +74,7 @@ class AppBackend(
             debounce_sec=self._settings.git_note_debounce_sec,
             on_committed=self._on_git_queue_committed,
         )
+        self.local_api = LocalApiController(storage, lambda: self._settings, mode="gui")
 
         self._native_callbacks: dict[str, Callable[..., Any]] = {
             "open_in_ableton": lambda als_path, ableton_app_path=None: open_in_ableton_live(
@@ -88,6 +90,8 @@ class AppBackend(
         self._ensure_spotlight_discovery()
 
         if auto_start_background:
+            if self._settings.local_api_enabled:
+                self.local_api.sync()
             startup = threading.Thread(
                 target=self._startup_worker, name="studio-vault-startup", daemon=True
             )
@@ -292,6 +296,10 @@ class AppBackend(
 
     def shutdown(self) -> None:
         self._closed = True
+        try:
+            self.local_api.stop()
+        except (OSError, RuntimeError, ValueError) as exc:
+            logger.warning("Local read-only API stop warning: %s", exc)
         if self.spotlight_discovery is not None:
             try:
                 self.spotlight_discovery.stop()

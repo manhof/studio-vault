@@ -44,12 +44,15 @@ REQUIRED_THEME_TOKENS = {
 
 
 def test_version_and_theme_presets_in_static_defaults() -> None:
-    assert __version__ == "0.7.2"
+    assert __version__ == "1.0.0"
     defs = load_static_defaults()
-    assert defs["version"] == "0.7.2"
+    assert defs["version"] == "1.0.0"
     assert defs["base_font_px"] == 16
     assert defs["theme_preset"] == "high_contrast_dark"
     assert defs["alternating_rows"] is True
+    assert defs["local_api_enabled"] is True
+    assert defs["local_api_port"] == 48770
+    assert defs["local_api_require_token"] is False
 
     presets = defs["theme_presets"]
     for key in ("high_contrast_dark", "daylight_light", "warm_console", "midnight_oled"):
