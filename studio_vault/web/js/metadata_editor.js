@@ -7,6 +7,7 @@ import { api, coverUrl, el } from "./api.js";
 import { Bus } from "./bus.js";
 import { helpTip } from "./help_tips.js";
 import { createStoreLinkRow, createTrackReleaseLookupBar, formatLinkLabel } from "./release_lookup_ui.js";
+import { createArtworkUrlRow, createMultiSoundCloudEditor } from "./songstats_and_art_ui.js";
 import { S } from "./state.js";
 import { toast } from "./toasts.js";
 
@@ -158,6 +159,7 @@ export function renderMetadataTab(container, detail) {
 
   const getSearchQuery = () => [artistIn.value.trim() || detail.artist, titleIn.value.trim() || detail.title].filter(Boolean).join(" ");
   const linkRows = {};
+  let scEditor = null;
   const expandSmartLink = async (smartUrl, btn) => {
     btn.disabled = true; btn.textContent = "Extracting...";
     try {
@@ -165,7 +167,9 @@ export function renderMetadataTab(container, detail) {
       const extracted = res?.extracted_links || {};
       let filled = 0;
       for (const [plat, url] of Object.entries(extracted)) {
-        if (url && linkRows[plat] && !linkRows[plat].input.value.trim()) {
+        if (plat === "soundcloud" && url && scEditor) {
+          if (!scEditor.getAll().length) { scEditor.setLinks(url, [url]); filled += 1; }
+        } else if (url && linkRows[plat] && !linkRows[plat].input.value.trim()) {
           linkRows[plat].input.value = url; linkRows[plat].refreshActions(); filled += 1;
         }
       }
@@ -175,6 +179,14 @@ export function renderMetadataTab(container, detail) {
     } finally { btn.disabled = false; btn.textContent = "Extract Links"; }
   };
   const linkNodes = linkKeys.map((k) => {
+    if (k === "soundcloud") {
+      scEditor = createMultiSoundCloudEditor({
+        primaryUrl: linksObj.soundcloud || "",
+        allUrls: rel.soundcloud_links || [],
+        getSearchQuery,
+      });
+      return fieldWrap(formatLinkLabel(k), scEditor.node, helpTip("soundcloud_links"));
+    }
     const row = createStoreLinkRow({
       key: k, value: linksObj[k] || "", getSearchQuery,
       onExtractLinks: k === "smart_link" ? expandSmartLink : null,
@@ -224,6 +236,7 @@ export function renderMetadataTab(container, detail) {
     for (const [k, row] of Object.entries(linkRows)) {
       if (k && k !== "hypeddit") linksPayload[k] = row.input.value.trim() || null;
     }
+    if (scEditor) linksPayload.soundcloud = scEditor.getPrimary() || null;
     const fields = {
       title: titleIn.value.trim() || "Untitled", artist: artistIn.value.trim() || null,
       remixer: remixerIn.value.trim() || null, project_type: typeSel.value,
@@ -234,7 +247,8 @@ export function renderMetadataTab(container, detail) {
         label: labelIn.value.trim() || null, album: albumIn.value.trim() || null,
         release_date: isSigned ? (relDateIn.value.trim() || null) : null,
         catalog_number: catNumIn.value.trim() || null, isrc: isrcIn.value.trim() || null,
-        upc: upcIn.value.trim() || null, genre: genreIn.value.trim() || null, links: linksPayload,
+        upc: upcIn.value.trim() || null, genre: genreIn.value.trim() || null,
+        links: linksPayload, soundcloud_links: scEditor ? scEditor.getAll() : [],
       },
       mastering: {
         type: mTypeSel.value || null, engineer: mEngIn.value.trim() || null,
@@ -251,7 +265,7 @@ export function renderMetadataTab(container, detail) {
   container.appendChild(el("form", { className: "drawer-stack", onSubmit: onSave }, [
     el("section", { className: "panel-section" }, [
       el("div", { className: "section-header" }, [el("h3", {}, "Cover Artwork")]),
-      el("div", { className: "artwork-row" }, [coverBox, el("div", { className: "form-stack" }, [chooseArtBtn])]),
+      el("div", { className: "artwork-row" }, [coverBox, el("div", { className: "form-stack" }, [chooseArtBtn, createArtworkUrlRow(projectId)])]),
     ]),
     el("section", { className: "panel-section" }, [
       el("h3", {}, "Core Identity & Collaborators"),

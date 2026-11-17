@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from studio_vault import __version__
 from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.core.release_enricher import enrich_single_project
 from studio_vault.core.skill_bridge import SkillBridge
@@ -25,7 +26,7 @@ _ARTWORK_EXTENSIONS: frozenset[str] = frozenset({".jpg", ".jpeg", ".png", ".webp
 
 def _download_image_fallback(url: str, dest_path: Path, timeout: float = 12.0) -> bool:
     ctx = ssl.create_default_context()
-    req = urllib.request.Request(url, headers={"User-Agent": "StudioVault/0.6.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": f"StudioVault/{__version__}"})
     try:
         dest_path.parent.mkdir(parents=True, exist_ok=True)
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
@@ -95,13 +96,15 @@ class LookupService:
         if is_remote:
             dest_path = (art_dir / "cover.jpg").resolve()
             tl = self._skill_bridge.get_lib("track_lookup")
-            if tl is not None and callable(getattr(tl, "download_artwork", None)):
-                ok = bool(tl.download_artwork(src_raw, str(dest_path)))
-            else:
-                ok = _download_image_fallback(src_raw, dest_path)
+            dl_fn = (lambda u: bool(tl.download_artwork(u, str(dest_path)))) if (tl is not None and callable(getattr(tl, "download_artwork", None))) else (lambda u: _download_image_fallback(u, dest_path))
+            used_src = src_raw
+            ok = dl_fn(used_src)
+            if not ok and "geo-media.beatport.com/image_size/1400x1400/" in src_raw:
+                used_src = src_raw.replace("/image_size/1400x1400/", "/image_size/500x500/")
+                ok = dl_fn(used_src)
             if not ok:
                 raise RuntimeError("Failed to download remote cover artwork.")
-            source_record = src_raw
+            source_record = used_src
         else:
             src_file = expand_path(src_raw)
             if not src_file.is_file():
@@ -130,3 +133,16 @@ class LookupService:
             self._storage, project_id, mutator_fn=_mutate_art, status_note=f"Updated cover artwork -> {rel_art}"
         )
         return {"ok": True, "artwork_file": sanitize_tilde(rel_art), "dest_tilde": sanitize_tilde(dest_path)}
+
+    def clear_project_artwork_ref(self, project_id: str) -> dict[str, Any]:
+        """Clear artwork metadata reference in project.json without deleting on-disk user files."""
+        if self._storage.get_project_row(project_id) is None:
+            raise KeyError(f"Project not found: {project_id}")
+
+        def _clear_art(payload: dict[str, Any]) -> None:
+            payload["artwork"] = {}
+
+        ProjectJsonSync.write_project_json(
+            self._storage, project_id, mutator_fn=_clear_art, status_note="Cleared stale remote artwork reference"
+        )
+        return {"ok": True, "project_id": project_id, "artwork": {}}

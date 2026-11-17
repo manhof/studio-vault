@@ -14,11 +14,8 @@ from studio_vault.core.activity_summary import build_latest_change
 from studio_vault.core.bounce_indexer import AUDIO_EXTENSIONS
 from studio_vault.core.credit_normalizer import repair_library_credits, resolve_project_als_path
 from studio_vault.core.duplicate_merger import find_duplicate_project_groups
-from studio_vault.core.release_and_mixes import (
-    clean_library_release_dates, clear_project_date_field, discover_project_als_files,
-    get_merged_project_dirs, is_signed_status, resolve_als_disk_map, sanitize_release_date_for_status,
-)
-from studio_vault.core.store_connectors import normalize_links_dict
+from studio_vault.core.release_and_mixes import clean_library_release_dates, clear_project_date_field, discover_project_als_files, get_merged_project_dirs, is_signed_status, resolve_als_disk_map, sanitize_release_date_for_status
+from studio_vault.core.store_connectors import extract_soundcloud_links, normalize_links_dict, normalize_soundcloud_links
 from studio_vault.platform import open_in_ableton_live
 from studio_vault.storage.json_sync import ProjectJsonSync
 from studio_vault.types import DemoCandidateDTO, ProjectCardSummary
@@ -130,6 +127,7 @@ class ProjectsApiMixin:
         rel_clean = _sanitize_nested(dict(row["release"]))
         rel_clean["release_date"] = sanitize_release_date_for_status(row.get("status"), rel_clean.get("release_date"))
         rel_clean["links"] = normalize_links_dict(rel_clean.get("links"))
+        rel_clean["soundcloud_links"] = extract_soundcloud_links(rel_clean)
 
         project_meta: dict[str, Any] = {
             "project_id": str(row["project_id"]), "title": card.title,
@@ -256,6 +254,13 @@ class ProjectsApiMixin:
                     rel["links"] = normalize_links_dict(merged_links)
                 elif "links" in rel:
                     rel["links"] = normalize_links_dict(rel.get("links"))
+                sc_p, sc_all = normalize_soundcloud_links((rel.get("links") or {}).get("soundcloud"), rel_in.get("soundcloud_links", rel.get("soundcloud_links")))
+                if sc_p or isinstance(rel.get("links"), dict):
+                    rel.setdefault("links", normalize_links_dict(None))["soundcloud"] = sc_p
+                if len(sc_all) >= 2:
+                    rel["soundcloud_links"] = sc_all
+                else:
+                    rel.pop("soundcloud_links", None)
             rel["release_date"] = sanitize_release_date_for_status(eff_status, rel.get("release_date"))
             data["release"] = rel
 

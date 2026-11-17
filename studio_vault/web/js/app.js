@@ -56,7 +56,7 @@ function updateFooter() {
 }
 
 function updateTopbarAndHub() {
-  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.6.0"}`;
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.7.0"}`;
   const running = Boolean(S.watcher?.running);
   $("watcher-dot")?.classList.toggle("connected", running);
   if ($("watcher-label")) $("watcher-label").textContent = running ? "Watcher Live" : "Watcher Off";

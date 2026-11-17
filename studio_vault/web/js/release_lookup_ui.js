@@ -68,14 +68,27 @@ export function createStoreLinkRow({ key, value = "", getSearchQuery, onExtractL
   return { key, input, node: el("div", { className: "store-link-row" }, [input, actionsHost]), refreshActions };
 }
 
+const FIELD_LABEL_FALLBACKS = {
+  album: "Album", label: "Label", release_date: "Release Date",
+  catalog_number: "Catalog #", isrc: "ISRC", upc: "UPC",
+};
+const formatFieldLabel = (key) => FIELD_LABEL_FALLBACKS[key] || formatLinkLabel(key);
+const extractKeys = (col) => (Array.isArray(col) ? col.map((k) => String(k || "").trim()).filter(Boolean)
+  : (col && typeof col === "object" ? Object.entries(col).filter(([, v]) => Boolean(v)).map(([k]) => k) : []));
+
 function renderLookupPreview(previewNode, res, { detail, getTitle, getArtist, onSmartLinkPick, onPreviewApplied }) {
   previewNode.innerHTML = "";
   previewNode.hidden = false;
   const repLinks = Array.isArray(res?.repaired_links) ? res.repaired_links : [];
   const clrLinks = Array.isArray(res?.cleared_links) ? res.cleared_links : [];
-  if (!res?.found && !repLinks.length && !clrLinks.length) {
+  const repFields = extractKeys(res?.repaired_fields);
+  const clrFields = extractKeys(res?.cleared_fields);
+  const repArt = Boolean(res?.repaired_artwork);
+  const clrArt = Boolean(res?.cleared_artwork);
+  const newScCount = Array.isArray(res?.new_soundcloud_links) ? res.new_soundcloud_links.filter(Boolean).length : 0;
+  if (!res?.found && !repLinks.length && !clrLinks.length && !repFields.length && !clrFields.length && !repArt && !clrArt && !newScCount) {
     previewNode.appendChild(el("div", { className: "card-subtle" }, [
-      el("p", { className: "empty-hint" }, "No public release match found across Apple Music, Deezer, Bandcamp, SoundCloud, Discogs, MusicBrainz, or Spotify."),
+      el("p", { className: "empty-hint" }, "No public release match found across Songstats MCP, Apple Music, Deezer, Bandcamp, SoundCloud, Discogs, MusicBrainz, or Spotify."),
     ]));
     return;
   }
@@ -87,8 +100,13 @@ function renderLookupPreview(previewNode, res, { detail, getTitle, getArtist, on
   const repairParts = [
     ...repLinks.map((k) => `Fix ${formatLinkLabel(k)}`),
     ...clrLinks.map((k) => `Clear Polluted ${formatLinkLabel(k)}`),
+    ...repFields.map((k) => `Fix ${formatFieldLabel(k)}`),
+    ...clrFields.map((k) => `Clear ${formatFieldLabel(k)}`),
+    ...(repArt ? ["Fix Cover Art"] : []),
+    ...(clrArt ? ["Clear Pop Cover"] : []),
   ];
-  const repairNote = repairParts.length ? el("div", { className: "text-warn mono" }, `Link Cleanup: ${repairParts.join(", ")}`) : null;
+  const repairNote = repairParts.length ? el("div", { className: "text-warn mono" }, `Cleanup: ${repairParts.join(", ")}`) : null;
+  const scSummary = newScCount > 0 ? ` · SoundCloud Uploads (+${newScCount})` : "";
   const smartUrl = res.suggested_smart_link || res.song_link_url;
 
   const applyBtn = btn("Apply Missing Fields", "primary-btn small-btn", async () => {
@@ -116,7 +134,7 @@ function renderLookupPreview(previewNode, res, { detail, getTitle, getArtist, on
     skippedNote,
     repairNote,
     el("div", { className: "mono muted-meta" }, `Catalog #: ${res.catalog_number || "—"} | ISRC: ${res.isrc || "—"} | UPC: ${res.upc || "—"}`),
-    el("div", { className: "mono muted-meta" }, `Store Links: ${foundLinks.join(", ") || "none"} · Artwork: ${res.artwork_url ? "Available" : "none"}`),
+    el("div", { className: "mono muted-meta" }, `Store Links: ${foundLinks.join(", ") || "none"}${scSummary} · Artwork: ${res.artwork_url ? "Available" : "none"}`),
     el("div", { className: "row-actions", style: { marginLeft: "0" } }, [applyBtn, smartBtn]),
   ]));
 }
@@ -127,7 +145,8 @@ export function createTrackReleaseLookupBar({ detail, getTitle, getArtist, onSma
     pullBtn.disabled = true;
     pullBtn.textContent = "Pulling Release Info...";
     const t0 = Date.now();
-    const statusText = el("span", { className: "muted-meta mono" }, "Querying Apple Music, Deezer, Bandcamp, SoundCloud & Spotify... 0.0s");
+    const statusPrefix = "Querying Songstats MCP, SoundCloud, Bandcamp & Catalogs...";
+    const statusText = el("span", { className: "muted-meta mono" }, `${statusPrefix} 0.0s`);
     const fillEl = el("div", { className: "lookup-progress-fill", style: { width: "18%" } });
     previewNode.innerHTML = "";
     previewNode.hidden = false;
@@ -139,7 +158,7 @@ export function createTrackReleaseLookupBar({ detail, getTitle, getArtist, onSma
     const timerId = setInterval(() => {
       tick += 1;
       const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
-      statusText.textContent = `Querying Apple Music, Deezer, Bandcamp, SoundCloud & Spotify... ${elapsed}s`;
+      statusText.textContent = `${statusPrefix} ${elapsed}s`;
       fillEl.style.width = `${18 + ((tick * 7) % 74)}%`;
     }, 100);
     try {

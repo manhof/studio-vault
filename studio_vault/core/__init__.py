@@ -7,6 +7,9 @@ from studio_vault.core.activity_summary import (
 )
 from studio_vault.core.batch_lookup_jobs import BatchLookupJobManager
 from studio_vault.core.bounce_indexer import AUDIO_EXTENSIONS, PCM_EXTENSIONS, BounceIndexer, normalize_track_key
+from studio_vault.core.catalog_audit import (
+    audit_project_pollution, is_protected_artwork, prefetch_link_ownership_map,
+)
 from studio_vault.core.catalog_crawlers import (
     fetch_bandcamp_catalog_index, fetch_soundcloud_catalog_index, inspect_bandcamp_release_url,
     query_apple_and_deezer, query_discogs_mb_traxsource,
@@ -34,10 +37,14 @@ from studio_vault.core.release_enricher import (
 )
 from studio_vault.core.scanner import LibraryScanner
 from studio_vault.core.skill_bridge import SkillBridge, ensure_git_identity
+from studio_vault.core.songstats_mcp import (
+    SONGSTATS_OAUTH, SongstatsMcpClient, is_songstats_configured, lookup_project_via_songstats,
+)
 from studio_vault.core.spotlight_discovery import SpotlightDiscoveryService
 from studio_vault.core.store_connectors import (
-    KeychainSecrets, artist_matches_studio, clean_search_title, clean_store_url,
-    expand_smart_link_urls, infer_profile_urls, is_polluted_store_link, normalize_links_dict,
+    KeychainSecrets, artist_matches_studio, clean_sc_track_title, clean_search_title,
+    clean_store_url, expand_smart_link_urls, extract_soundcloud_links, infer_profile_urls,
+    is_download_gate_url, is_polluted_store_link, normalize_links_dict, normalize_soundcloud_links,
     query_spotify_track, test_catalog_credentials, titles_match_strict,
 )
 from studio_vault.core.watcher_hub import WatcherHub
@@ -46,18 +53,22 @@ __all__ = [
     "AUDIO_EXTENSIONS", "BatchLookupJobManager", "BounceIndexer", "DIRTY_GIT_NOTICE",
     "DemoExporter", "DoctorService", "GitTimelineService", "KeychainSecrets",
     "LibraryScanner", "LookupService", "NormalizedCredits", "PCM_EXTENSIONS",
-    "SkillBridge", "SpotlightDiscoveryService", "WatcherHub", "artist_matches_studio",
+    "SONGSTATS_OAUTH", "SkillBridge", "SongstatsMcpClient", "SpotlightDiscoveryService",
+    "WatcherHub", "artist_matches_studio", "audit_project_pollution",
     "batch_enrich_released_projects", "build_latest_change", "build_pinned_mixes_for_row",
     "build_pinned_mixes_summary", "build_sibling_credit_map", "classify_als_mix_type",
-    "classify_release_bucket", "clean_library_release_dates", "clean_search_title",
-    "clean_store_url", "clear_project_date_field", "discover_project_als_files",
-    "enrich_single_project", "ensure_git_identity", "expand_and_apply_smart_link",
-    "expand_smart_link_urls", "fetch_bandcamp_catalog_index", "fetch_soundcloud_catalog_index",
+    "classify_release_bucket", "clean_library_release_dates", "clean_sc_track_title",
+    "clean_search_title", "clean_store_url", "clear_project_date_field",
+    "discover_project_als_files", "enrich_single_project", "ensure_git_identity",
+    "expand_and_apply_smart_link", "expand_smart_link_urls", "extract_soundcloud_links",
+    "fetch_bandcamp_catalog_index", "fetch_soundcloud_catalog_index",
     "filter_cards_by_collaborators", "find_duplicate_project_groups",
     "infer_primary_artist_from_rows", "infer_profile_urls",
-    "inspect_bandcamp_release_url", "is_polluted_store_link", "is_signed_status",
-    "merge_duplicate_projects", "normalize_iso_timestamp", "normalize_links_dict",
-    "normalize_musical_key", "normalize_project_credits", "normalize_track_key",
+    "inspect_bandcamp_release_url", "is_download_gate_url", "is_polluted_store_link",
+    "is_protected_artwork", "is_signed_status", "is_songstats_configured",
+    "lookup_project_via_songstats", "merge_duplicate_projects", "normalize_iso_timestamp",
+    "normalize_links_dict", "normalize_musical_key", "normalize_project_credits",
+    "normalize_soundcloud_links", "normalize_track_key", "prefetch_link_ownership_map",
     "query_apple_and_deezer", "query_discogs_mb_traxsource", "query_spotify_track",
     "repair_library_credits", "resolve_project_als_path", "sanitize_release_date_for_status",
     "should_allow_lookup_release_date", "summarize_row_last_change", "summarize_row_mixes",

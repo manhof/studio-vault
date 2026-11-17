@@ -6,17 +6,18 @@
 import { api, el } from "./api.js";
 import { Bus } from "./bus.js";
 import { helpTip } from "./help_tips.js";
+import { renderSongstatsConnectBar } from "./songstats_and_art_ui.js";
 import { S } from "./state.js";
 import { closeActiveModal, modal, toast } from "./toasts.js";
 
 const SPOTIFY_DASHBOARD_URL = "https://developer.spotify.com/dashboard";
 const SPOTIFY_REDIRECT_URI = "http://127.0.0.1:8000/callback";
 const LINK_LABEL_FALLBACKS = { spotify: "Spotify", apple_music: "Apple Music", soundcloud: "SoundCloud", beatport: "Beatport", traxsource: "Traxsource", bandcamp: "Bandcamp", smart_link: "Smart Link / Pre-Save", hypeddit: "Smart Link / Pre-Save" };
-const PILL_KEY_MAP = { album: "+Album", label: "+Label", release_date: "+Date", catalog_number: "+Catalog #", isrc: "+ISRC", upc: "+UPC", apple_music: "+Apple Music", bandcamp: "+Bandcamp", soundcloud: "+SoundCloud", spotify: "+Spotify", beatport: "+Beatport", traxsource: "+Traxsource", artwork: "+Artwork", artwork_url: "+Artwork", cover: "+Artwork", smart_link: "+Smart Link", suggested_smart_link: "+Smart Link", song_link_url: "+Smart Link" };
+const PILL_KEY_MAP = { album: "+Album", label: "+Label", release_date: "+Date", catalog_number: "+Catalog #", isrc: "+ISRC", upc: "+UPC", apple_music: "+Apple Music", bandcamp: "+Bandcamp", soundcloud: "+SoundCloud", soundcloud_links: "+SoundCloud", spotify: "+Spotify", beatport: "+Beatport", traxsource: "+Traxsource", artwork: "+Artwork", artwork_url: "+Artwork", cover: "+Artwork", smart_link: "+Smart Link", suggested_smart_link: "+Smart Link", song_link_url: "+Smart Link" };
 const BUCKET_DEFS = [
   { key: "original", title: "Originals", defaultChecked: true, note: "" },
   { key: "remix", title: "Official Remixes", defaultChecked: true, note: "" },
-  { key: "bootleg", title: "Bootlegs & Edits", defaultChecked: false, note: "Select the bootleg matches you want to update." },
+  { key: "bootleg", title: "Bootlegs & Edits", defaultChecked: true, note: "Bootlegs pull strictly from SoundCloud & Bandcamp (no commercial DSPs)." },
 ];
 
 const formatLinkLabel = (k) => S.staticDefaults?.link_labels?.[k] || LINK_LABEL_FALLBACKS[k] || String(k || "").replace(/_/g, " ");
@@ -50,33 +51,53 @@ const normalizePillToken = (rawKey) => {
   const key = raw.replace(/^\+/, "").toLowerCase().replace(/\s+/g, "_");
   return PILL_KEY_MAP[key] || (raw.startsWith("+") ? raw : `+${formatLinkLabel(key)}`);
 };
+const formatFieldLabel = (k) => {
+  const key = String(k || "").trim().toLowerCase().replace(/\s+/g, "_");
+  return (PILL_KEY_MAP[key] || "").replace(/^\+/, "") || S.staticDefaults?.link_labels?.[key] || LINK_LABEL_FALLBACKS[key] || key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+};
 const extractKeys = (col) => (Array.isArray(col) ? col.map((k) => String(k || "").trim()).filter(Boolean) : (col && typeof col === "object" ? Object.entries(col).filter(([, v]) => Boolean(v)).map(([k]) => k) : []));
 
 function computeRowPills(item, { downloadArtwork = true, fillSmartLink = false, repairPolluted = true } = {}) {
   if (!item) return [];
   const rep = repairPolluted ? extractKeys(item.repaired_links) : [];
   const clr = repairPolluted ? extractKeys(item.cleared_links) : [];
-  if (item.found === false && !rep.length && !clr.length) return [];
+  const repFields = repairPolluted ? extractKeys(item.repaired_fields) : [];
+  const clrFields = repairPolluted ? extractKeys(item.cleared_fields) : [];
+  const repArt = Boolean(repairPolluted && item.repaired_artwork);
+  const clrArt = Boolean(repairPolluted && item.cleared_artwork);
+  const scLinks = Array.isArray(item.new_soundcloud_links) ? item.new_soundcloud_links.filter(Boolean) : [];
+  if (item.found === false && !rep.length && !clr.length && !repFields.length && !clrFields.length && !repArt && !clrArt && !scLinks.length) return [];
   const pills = [], push = (lbl) => { if (lbl && !pills.includes(lbl)) pills.push(lbl); };
   rep.forEach((k) => push(`Fix ${formatLinkLabel(k)}`));
   clr.forEach((k) => push(`Clear Polluted ${formatLinkLabel(k)}`));
+  repFields.forEach((k) => push(`Fix ${formatFieldLabel(k)}`));
+  clrFields.forEach((k) => push(`Clear ${formatFieldLabel(k)}`));
+  if (repArt) push("Fix Cover Art");
+  if (clrArt) push("Clear Pop Cover");
+  const pushSc = () => {
+    if (scLinks.length > 1) push(`+SoundCloud (${scLinks.length})`);
+    else if (scLinks.length === 1 && !rep.includes("soundcloud")) push("+SoundCloud");
+  };
   if (item.new_fields && typeof item.new_fields === "object") {
-    Object.entries(item.new_fields).forEach(([k, v]) => v && push(normalizePillToken(k)));
-    Object.entries(item.new_links || {}).forEach(([lk, lv]) => lv && !rep.includes(lk) && push(normalizePillToken(lk)));
-    if (downloadArtwork && item.new_artwork_available === true) push("+Artwork");
+    Object.entries(item.new_fields).forEach(([k, v]) => v && !repFields.includes(k) && !(k === "soundcloud_links" && scLinks.length > 0) && push(normalizePillToken(k)));
+    Object.entries(item.new_links || {}).forEach(([lk, lv]) => lv && !rep.includes(lk) && !(lk === "soundcloud" && scLinks.length > 0) && push(normalizePillToken(lk)));
+    pushSc();
+    if (downloadArtwork && item.new_artwork_available === true && !repArt) push("+Artwork");
     if (item.new_links?.smart_link || (fillSmartLink && item.missing_smart_link)) push("+Smart Link");
     return pills;
   }
   const rawDiff = item.diff_labels || item.diff || item.changes || item.updates || item.missing_fields;
-  if (Array.isArray(rawDiff)) rawDiff.forEach((d) => push(normalizePillToken(d)));
+  if (Array.isArray(rawDiff)) rawDiff.forEach((d) => { const tok = normalizePillToken(d); if (!(tok === "+SoundCloud" && scLinks.length > 0)) push(tok); });
   else if (rawDiff && typeof rawDiff === "object") {
     Object.entries(rawDiff).forEach(([k, v]) => (k === "links" && v && typeof v === "object")
-      ? Object.entries(v).forEach(([lk, lv]) => lv && push(normalizePillToken(lk))) : (v && push(normalizePillToken(k))));
+      ? Object.entries(v).forEach(([lk, lv]) => lv && !(lk === "soundcloud" && scLinks.length > 0) && push(normalizePillToken(lk)))
+      : (v && !(k === "soundcloud_links" && scLinks.length > 0) && push(normalizePillToken(k))));
   } else {
-    ["album", "label", "release_date", "catalog_number", "isrc", "upc"].forEach((f) => item[f] && push(PILL_KEY_MAP[f]));
-    Object.entries(item.links || {}).forEach(([lk, lv]) => lv && push(normalizePillToken(lk)));
+    ["album", "label", "release_date", "catalog_number", "isrc", "upc"].forEach((f) => item[f] && !repFields.includes(f) && push(PILL_KEY_MAP[f]));
+    Object.entries(item.links || {}).forEach(([lk, lv]) => lv && !rep.includes(lk) && !(lk === "soundcloud" && scLinks.length > 0) && push(normalizePillToken(lk)));
   }
-  if (downloadArtwork && (item.new_artwork_available || item.missing_artwork || item.will_download_artwork || item.needs_artwork)) push("+Artwork");
+  pushSc();
+  if (downloadArtwork && !repArt && (item.new_artwork_available || item.missing_artwork || item.will_download_artwork || item.needs_artwork)) push("+Artwork");
   if (fillSmartLink && (item.missing_smart_link || item.will_fill_smart_link)) push("+Smart Link");
   return pills;
 }
@@ -95,7 +116,7 @@ export function renderKeychainQuickCard(initialStatus, { compact = false, onSave
     onChanged?.(credStatus); Bus.emit("credentials:changed", credStatus);
   };
   const runTest = async () => {
-    const res = await api("catalog_credentials_test"), ok = Boolean(res?.spotify_ok ?? res?.connected ?? res?.ok ?? true);
+    const res = await api("catalog_credentials_test"), ok = Boolean(res?.spotify_valid ?? res?.spotify_ok ?? res?.connected ?? res?.ok ?? true);
     const msg = res?.message || res?.detail || res?.error || (ok ? "Spotify API connection verified" : "Spotify credential test failed");
     testFeedback = { ok, text: msg }; toast(msg, { kind: ok ? "ok" : "error" }); return ok;
   };
@@ -251,11 +272,15 @@ export async function openBatchReleaseLookupModal() {
     if (closed || !preview) return;
     bodyWrap.innerHTML = "";
     const rescanBtn = btn("Re-scan Now", credsDirty ? "primary-btn small-btn" : "ghost-btn small-btn", () => { credsDirty = false; loadDryRun(); });
-    bodyWrap.appendChild(renderKeychainQuickCard(preview.credentials, { compact: true, onSaved: () => { credsDirty = false; loadDryRun(); }, onChanged: () => { credsDirty = true; rescanBtn.className = "primary-btn small-btn"; } }));
+    const markCredsDirty = () => { credsDirty = true; rescanBtn.className = "primary-btn small-btn"; };
+    bodyWrap.append(
+      renderSongstatsConnectBar(preview.credentials, { compact: true, onConnected: () => { credsDirty = false; loadDryRun(); }, onChanged: markCredsDirty }),
+      renderKeychainQuickCard(preview.credentials, { compact: true, onSaved: () => { credsDirty = false; loadDryRun(); }, onChanged: markCredsDirty })
+    );
     const mkChk = (lbl, chk, fn, ex = null) => { const i = el("input", { type: "checkbox", checked: chk }); i.addEventListener("change", () => fn(i.checked)); return el("label", { className: "checkbox-inline" }, [i, lbl, ex]); };
     bodyWrap.appendChild(el("div", { className: "batch-options-bar" }, [
       mkChk("Download missing 1400×1400 cover art", downloadArtwork, (v) => { downloadArtwork = v; renderBody(); }),
-      mkChk("Repair polluted / affiliate links", repairPolluted, async (v) => { repairPolluted = v; await loadDryRun(); }),
+      mkChk("Repair polluted links, metadata & pop covers", repairPolluted, async (v) => { repairPolluted = v; await loadDryRun(); }),
       mkChk("Fill empty Smart Link / Pre-Save", fillSmartLink, (v) => { fillSmartLink = v; renderBody(); }, helpTip("smart_link")),
       mkChk("Include Signed / Unreleased", includeUnrel, async (v) => { includeUnrel = v; await loadDryRun(); }),
       rescanBtn,

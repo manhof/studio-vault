@@ -11,7 +11,9 @@ from studio_vault.core.duplicate_merger import (
     merge_duplicate_projects,
     unmerge_project_dir,
 )
+from studio_vault.core.songstats_mcp import SONGSTATS_OAUTH
 from studio_vault.core.store_connectors import test_catalog_credentials
+from studio_vault.platform import open_external_url
 
 if TYPE_CHECKING:
     from studio_vault.core import BatchLookupJobManager, BounceIndexer, LookupService, SkillBridge
@@ -110,6 +112,19 @@ class CatalogAndMergeApiMixin:
     def api_catalog_credentials_test(self) -> dict[str, Any]:
         """Verify Keychain Spotify/Odesli credentials without leaking secret values."""
         return test_catalog_credentials()
+
+    def api_songstats_connect_start(self) -> dict[str, Any]:
+        """Start Songstats OAuth 2.1 PKCE authorization flow in the default browser."""
+        cb = getattr(self, "_native_callbacks", {}).get("open_external_url", open_external_url)
+        return SONGSTATS_OAUTH.start_flow(cb)
+
+    def api_songstats_auth_status(self) -> dict[str, Any]:
+        """Return non-secret Songstats OAuth flow and Keychain status."""
+        return SONGSTATS_OAUTH.status()
+
+    def api_songstats_disconnect(self) -> dict[str, Any]:
+        """Cancel active Songstats OAuth flow and remove Songstats Keychain secrets."""
+        return SONGSTATS_OAUTH.disconnect()
 
     def api_find_duplicate_projects(self) -> dict[str, Any]:
         """Scan tracked library projects for duplicate sibling folders."""

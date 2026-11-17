@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import http.client, json, subprocess, threading, time, uuid
+import http.client, json, logging, subprocess, threading, time, uuid
 from collections.abc import Sequence
 from typing import Any
 from urllib import error as url_err
@@ -11,11 +11,17 @@ from studio_vault.config.paths import sanitize_tilde
 from studio_vault.core.release_enricher import batch_enrich_released_projects
 from studio_vault.core.store_connectors import KeychainSecrets
 
+logger = logging.getLogger("studio_vault.core.batch_jobs")
 _JOB_ERRORS = (OSError, ValueError, KeyError, TypeError, json.JSONDecodeError, subprocess.SubprocessError, url_err.URLError, http.client.HTTPException, RuntimeError)
 
 
 def _is_actionable(item: dict[str, Any]) -> bool:
-    return bool(item.get("new_fields") or item.get("new_links") or item.get("repaired_links") or item.get("cleared_links") or item.get("new_artwork_available"))
+    return bool(
+        item.get("new_fields") or item.get("repaired_fields") or item.get("cleared_fields")
+        or item.get("new_links") or item.get("repaired_links") or item.get("cleared_links")
+        or item.get("new_soundcloud_links")
+        or item.get("new_artwork_available") or item.get("repaired_artwork") or item.get("cleared_artwork")
+    )
 
 
 def _build_partial_result(items: list[dict[str, Any]], *, dry_run: bool, include_unreleased: bool, total_scanned: int, credentials: dict[str, bool], cancelled: bool) -> dict[str, Any]:
@@ -97,9 +103,17 @@ class BatchLookupJobManager:
                     jb["actionable_count"] += 1 if _is_actionable(item) else 0
                     jb["recent_events"].append({
                         "project_id": item.get("project_id"), "title": item.get("title"), "found": bool(item.get("found")),
-                        "new_fields": dict(item.get("new_fields") or {}), "new_links": dict(item.get("new_links") or {}),
-                        "repaired_links": list(item.get("repaired_links") or ()), "cleared_links": list(item.get("cleared_links") or ()),
-                        "new_artwork_available": bool(item.get("new_artwork_available")), "missing_smart_link": bool(item.get("missing_smart_link")),
+                        "new_fields": dict(item.get("new_fields") or {}),
+                        "repaired_fields": dict(item.get("repaired_fields") or {}),
+                        "cleared_fields": list(item.get("cleared_fields") or ()),
+                        "new_links": dict(item.get("new_links") or {}),
+                        "repaired_links": list(item.get("repaired_links") or ()),
+                        "cleared_links": list(item.get("cleared_links") or ()),
+                        "new_soundcloud_links": list(item.get("new_soundcloud_links") or ()),
+                        "new_artwork_available": bool(item.get("new_artwork_available")),
+                        "repaired_artwork": bool(item.get("repaired_artwork")),
+                        "cleared_artwork": bool(item.get("cleared_artwork")),
+                        "missing_smart_link": bool(item.get("missing_smart_link")),
                         "sources": list(item.get("sources") or ()),
                     })
                     jb["recent_events"] = jb["recent_events"][-10:]
@@ -123,6 +137,12 @@ class BatchLookupJobManager:
                         jb["phase"] = "cancelled" if was_cancelled else "done"
                         jb["current_step"] = "Stopped — partial results ready" if was_cancelled else "Catalog scan complete"
             except _JOB_ERRORS as exc:
+                msg = sanitize_tilde(str(exc))
+                with self._lock:
+                    if jb := self._jobs.get(job_id):
+                        jb.update(ended_at=time.monotonic(), state="error", phase="error", error=msg, current_step=f"Failed: {msg}")
+            except Exception as exc:  # noqa: BLE001 — thread boundary must always transition job out of running
+                logger.exception("Unexpected batch lookup failure for job %s", job_id)
                 msg = sanitize_tilde(str(exc))
                 with self._lock:
                     if jb := self._jobs.get(job_id):
@@ -155,7 +175,8 @@ class BatchLookupJobManager:
         if worker is not None and worker.is_alive():
             worker.join(timeout=1.0)
         with self._lock:
-            jb = self._jobs[job_id]
+            if (jb := self._jobs.get(job_id)) is None:
+                return {"ok": True, "job_id": job_id, "state": "cancelled", "result": None}
             if jb["result"] is None:
                 jb["result"] = _build_partial_result(
                     jb["completed_items"], dry_run=jb["dry_run"], include_unreleased=jb["include_unreleased"],

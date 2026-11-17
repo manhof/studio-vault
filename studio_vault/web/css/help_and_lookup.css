@@ -255,9 +255,45 @@
 }
 .dup-manual-summary { cursor: pointer; font-size: var(--fs-s); font-weight: 700; color: var(--ink); user-select: none; }
 
+/* Songstats MCP OAuth Bar, Multi-SoundCloud Stack & Artwork URL Row */
+.songstats-connect-bar {
+  background: var(--raised);
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 11px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.songstats-connect-bar.is-compact { padding: 8px 12px; gap: 6px; }
+.songstats-connect-bar.is-connected { border-color: color-mix(in srgb, var(--ok) 40%, var(--line-strong)); }
+.songstats-connect-bar.is-waiting { border-color: color-mix(in srgb, var(--warn) 48%, var(--line-strong)); }
+.songstats-apikey-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.songstats-apikey-row > .text-input { flex: 1 1 auto; min-width: 0; }
+
+.multi-sc-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  min-width: 0;
+}
+.multi-sc-row, .artwork-url-row { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.multi-sc-row > .text-input, .artwork-url-row > .text-input { flex: 1 1 auto; min-width: 0; }
+.sc-handle-chip {
+  color: color-mix(in srgb, var(--accent) 84%, var(--ink));
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--line));
+  background: color-mix(in srgb, var(--accent) 13%, var(--bg));
+}
+
 @media (max-width: 700px) {
-  .store-link-row { flex-wrap: wrap; }
-  .store-link-row > .text-input { flex: 1 1 100%; }
+  .store-link-row, .multi-sc-row, .artwork-url-row, .songstats-apikey-row { flex-wrap: wrap; }
+  .store-link-row > .text-input, .multi-sc-row > .text-input,
+  .artwork-url-row > .text-input, .songstats-apikey-row > .text-input { flex: 1 1 100%; }
   .store-link-actions { width: 100%; justify-content: flex-end; flex-wrap: wrap; }
   .bucket-group-head, .batch-track-row { padding: 8px 10px; }
   .keychain-inputs-grid, .dup-side-grid { grid-template-columns: minmax(0, 1fr); }

@@ -134,14 +134,14 @@ def test_expand_smart_link_extracts_store_urls(tmp_path: Path, monkeypatch: pyte
         )
         monkeypatch.setattr(
             store_connectors, "curl_fetch_text",
-            lambda url, timeout=8.0: smart_html if url == "https://promo.example.com/song" else "",
+            lambda url, timeout=8.0: smart_html if url == "https://smartlink.example.com/song" else "",
         )
         res = backend.dispatch_rpc(
-            "expand_smart_link", {"project_id": pid, "smart_url": "https://promo.example.com/song", "apply": True}
+            "expand_smart_link", {"project_id": pid, "smart_url": "https://smartlink.example.com/song", "apply": True}
         )
         assert res["ok"] is True and res["applied"] is True
         disk_links = _disk_json(proj_dir)["release"]["links"]
-        assert disk_links["smart_link"] == "https://promo.example.com/song"
+        assert disk_links["smart_link"] == "https://smartlink.example.com/song"
         assert disk_links["spotify"] == "https://open.spotify.com/track/KEEP123"
         assert disk_links["apple_music"] == "https://music.apple.com/us/album/neon-pulse/123456?i=789"
         assert disk_links["bandcamp"] == "https://studioduo.bandcamp.com/track/neon-pulse"
@@ -157,12 +157,14 @@ def test_keychain_credentials_and_spotify_lookup_isolated(tmp_path: Path, monkey
     fake_kc = tmp_path / "fake_keychain.json"
     monkeypatch.setenv("STUDIO_VAULT_KEYCHAIN_FAKE_FILE", str(fake_kc))
     try:
-        assert backend.dispatch_rpc("catalog_credentials_status") == {"spotify_configured": False, "odesli_configured": False}
+        assert backend.dispatch_rpc("catalog_credentials_status") == {
+            "spotify_configured": False, "odesli_configured": False, "songstats_configured": False,
+        }
         saved = backend.dispatch_rpc(
             "catalog_credentials_save",
             {"spotify_client_id": "fake_client_id", "spotify_client_secret": "fake_secret", "odesli_api_key": "fake_odesli"},
         )
-        assert saved == {"ok": True, "spotify_configured": True, "odesli_configured": True}
+        assert saved == {"ok": True, "spotify_configured": True, "odesli_configured": True, "songstats_configured": False}
         assert fake_kc.is_file()
         for raw_secret in ("fake_client_id", "fake_secret", "fake_odesli"):
             assert raw_secret not in json.dumps(saved)
@@ -195,10 +197,10 @@ def test_keychain_credentials_and_spotify_lookup_isolated(tmp_path: Path, monkey
         assert rel["isrc"] == "USXYZ2600042" and rel["upc"] == "888888888881" and rel["label"] == "Vault Imprint"
 
         assert backend.dispatch_rpc("catalog_credentials_clear", {"provider": "odesli"}) == {
-            "ok": True, "provider": "odesli", "spotify_configured": True, "odesli_configured": False,
+            "ok": True, "provider": "odesli", "spotify_configured": True, "odesli_configured": False, "songstats_configured": False,
         }
         assert backend.dispatch_rpc("catalog_credentials_clear", {"provider": "all"}) == {
-            "ok": True, "provider": "all", "spotify_configured": False, "odesli_configured": False,
+            "ok": True, "provider": "all", "spotify_configured": False, "odesli_configured": False, "songstats_configured": False,
         }
     finally:
         backend.shutdown()
@@ -290,7 +292,7 @@ def test_batch_release_lookup_three_buckets_and_smart_link_policy(
         before_disks = {d: _disk_json(d) for d in (orig_dir, remix_dir, bootleg_dir, wip_dir)}
         dry = backend.dispatch_rpc("batch_release_lookup", {"dry_run": True})
         assert dry["ok"] is True and dry["dry_run"] is True and dry["total_scanned"] == 3
-        assert dry["credentials"] == {"spotify_configured": False, "odesli_configured": False}
+        assert dry["credentials"] == {"spotify_configured": False, "odesli_configured": False, "songstats_configured": False}
         assert dry["bucket_counts"] == {"original": 1, "remix": 1, "bootleg": 1}
         assert [r["project_id"] for r in dry["buckets"]["original"]] == [orig_id]
         assert [r["project_id"] for r in dry["buckets"]["remix"]] == [remix_id]

@@ -1,5 +1,7 @@
 {
-  "version": "0.6.0",
+  "version": "0.7.0",
+  "songstats_mcp_url": "https://api.songstats.com/mcp",
+  "songstats_oauth_issuer": "https://api.songstats.com",
   "signed_statuses": [
     "signed/unreleased",
     "signed/released"
@@ -7,6 +9,21 @@
   "no_catalog_date_types": [
     "bootleg",
     "edit"
+  ],
+  "legacy_batch_artwork_dates": [
+    "2026-11-09"
+  ],
+  "apple_false_positive_rules": [
+    {
+      "url_fragment": "straight-to-video-the-birthday-massacre",
+      "artist": "the birthday massacre",
+      "required_title_tokens": ["massacre"],
+      "excluded_title_tokens": ["muffin"]
+    },
+    {
+      "url_fragment": "/the-great-escape/276649794",
+      "artist": "boys like girls"
+    }
   ],
   "mix_cut_options": [
     "Main / Original Mix",
@@ -153,7 +170,7 @@
     "bandcamp": "https://bandcamp.com/search?q={query}"
   },
   "help_tooltips": {
-    "release_section": "Commercial release credits, distributor codes, and store URLs. Click 'Pull Release Info' to auto-fill missing fields across Apple Music, Bandcamp, SoundCloud, Deezer, Discogs, MusicBrainz, and Spotify.",
+    "release_section": "Commercial release credits, distributor codes, and store URLs. Click 'Pull Release Info' to auto-fill missing fields across Songstats MCP, Bandcamp, SoundCloud, Apple Music, Deezer, and Spotify.",
     "smart_link": "A single link to pre-save, save, or stream this track across stores (e.g. Hypeddit, Feature.fm, Songlink) so it is easy to share your music.",
     "isrc": "12-character International Standard Recording Code assigned by your label or distributor to identify this specific audio master and track streaming royalties.",
     "upc": "12-13 digit Universal Product Code (barcode) identifying the overall single, EP, or album release package.",
@@ -164,7 +181,9 @@
     "target_lufs": "Integrated loudness target in LUFS (Loudness Units Full Scale).",
     "mix_cuts_section": "Pin active alternate .als project files (Extended Mix, Radio Edit, Instrumental) inside this track so 'Open .als' lets you choose which cut to launch without cluttering your main board.",
     "git_diff_section": "Unpacks Ableton's compressed XML project files in memory to compare BPM, key, tracks, plugins, mixer levels, and automation between checkpoints.",
-    "catalog_api_keys": "Optional free API credentials stored strictly in macOS Keychain (never written to project.json, SQLite, or Git) to unlock 100% direct Spotify track/ISRC/UPC lookup.",
+    "catalog_api_keys": "Optional credentials (Spotify Client Credentials, Songstats OAuth/API key, Odesli key) stored strictly in macOS Keychain — never written to project.json, SQLite, or Git.",
+    "songstats_mcp": "Connects via OAuth 2.1 PKCE to the official Songstats MCP Server (https://api.songstats.com/mcp), storing refresh tokens strictly in macOS Keychain to pull Beatport, Traxsource, Spotify, Apple Music, SoundCloud uploads, ISRCs, labels, release dates, and cover art.",
+    "soundcloud_links": "Keep a single primary SoundCloud link or add extra uploads when a record label, premiere channel, and your own or a collaborator's profile all post the track.",
     "combine_duplicates": "Combines sibling Ableton project folders for the same song into one unified track without moving or deleting any .als or sample files on disk."
   },
   "theme_presets": {

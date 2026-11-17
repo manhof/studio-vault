@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import email.utils, html, json, re, sys, xml.etree.ElementTree as ET
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 from urllib import parse as url_parse
+from studio_vault import __version__
 
 _ALLOWED_SONGLINK = ("spotify", "soundcloud", "bandcamp", "beatport", "traxsource")
 _MIX_RIGHT_RE = re.compile(r"^(?:extended|radio|original|club|dub|instrumental|acapella|vip|bootleg|rework|mashup|vocal)?\s*(?:mix|edit|remix|version|dub|instrumental|master)$", re.I)
@@ -56,12 +57,32 @@ def _parse_sc_rss(rss_xml: str) -> list[dict[str, Any]]:
 
 def _merge_sc_entry(by_perm: dict[str, dict[str, Any]], items: list[dict[str, Any]], row: dict[str, Any]) -> None:
     if (perm := row.get("soundcloud")) and (ex := by_perm.get(perm)):
-        ex["release_date"] = ex.get("release_date") or row.get("release_date")
+        for fk in ("artwork_url", "release_date", "purchase_url", "isrc", "upc", "label", "artist"):
+            ex[fk] = ex.get(fk) or row.get(fk)
         ex["embedded_links"] = {**(row.get("embedded_links") or {}), **ex.get("embedded_links", {})}
     else:
         if perm:
             by_perm[perm] = row
         items.append(row)
+
+def _sc_get_json(sc_mod: Any, url: str, timeout: float = 10.0) -> Any:
+    raw = sc_mod.curl_fetch_text(url, timeout=timeout)
+    try: return json.loads(raw) if raw and raw.lstrip().startswith(("{", "[")) else None
+    except (json.JSONDecodeError, ValueError): return None
+
+def _hydrate_sc_track_dict(sc_mod: Any, trk: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Normalize a hydrated SoundCloud track payload into a catalog index entry."""
+    title = str(trk.get("title") or "").strip()
+    raw_perm = str(trk.get("permalink_url") or "").split("?", 1)[0].strip()
+    perm = (sc_mod.clean_store_url("soundcloud", raw_perm) or raw_perm) if raw_perm else ""
+    if not title or not perm or not sc_mod._is_http_url(perm):
+        return None
+    pm = trk.get("publisher_metadata") if isinstance(trk.get("publisher_metadata"), dict) else {}
+    user = trk.get("user") if isinstance(trk.get("user"), dict) else {}
+    pur, art_raw = str(trk.get("purchase_url") or "").strip(), str(trk.get("artwork_url") or "").strip()
+    art_url = re.sub(r"-large\.(jpg|png)(?=$|\?)", r"-t500x500.\1", art_raw, flags=re.I) if sc_mod._is_http_url(art_raw) else None
+    dt = str(trk.get("release_date") or trk.get("display_date") or trk.get("created_at") or "")[:10]
+    return {"title": title, "artist": str(pm.get("artist") or user.get("username") or "").strip(), "soundcloud": perm, "purchase_url": pur if sc_mod._is_http_url(pur) else None, "artwork_url": art_url, "release_date": dt if sc_mod._DATE_RE.match(dt) else None, "isrc": pm.get("isrc") or None, "upc": pm.get("upc_or_ean") or pm.get("upc") or None, "label": trk.get("label_name") or pm.get("publisher") or None, "embedded_links": sc_mod.extract_store_urls_from_html(str(trk.get("description") or ""))}
 
 def _resolve_sc_stubs(stub_ids: Sequence[str], progress_cb: Callable[[str], None] | None) -> list[dict[str, Any]]:
     sc_mod, ids = _sc(), [str(tid) for tid in dict.fromkeys(stub_ids) if tid][:60]
@@ -97,37 +118,70 @@ def _resolve_sc_stubs(stub_ids: Sequence[str], progress_cb: Callable[[str], None
     ]
 
 def fetch_soundcloud_catalog_index(profile_url: str, progress_cb: Callable[[str], None] | None = None) -> list[dict[str, Any]]:
-    """Parse SoundCloud SSR __sc_hydration, user RSS feed, and oEmbed track stubs."""
+    """Crawl SoundCloud SSR __sc_hydration, api-v2 playlists/uploads/batch tracks, RSS, and oEmbed fallback."""
     sc_mod, clean = _sc(), str(profile_url or "").strip()
     if not sc_mod._is_http_url(clean):
         return []
     parts = url_parse.urlsplit(clean)
     if not (segs := [s for s in parts.path.split("/") if s]):
         return []
-    base, items, by_perm, seen_ids, stub_ids, user_id = f"{parts.scheme}://{parts.netloc}/{segs[0]}", [], {}, set(), [], None
+    base, items, by_perm, seen_ids, stub_ids, user_id, api_client_id = f"{parts.scheme}://{parts.netloc}/{segs[0]}", [], {}, set(), [], None, None
+
+    def _ingest_chunk(chunk: Sequence[Any]) -> None:
+        nonlocal user_id
+        for trk in (t for t in chunk if isinstance(t, dict)):
+            if tid := trk.get("id"):
+                if not trk.get("title"):
+                    stub_ids.append(str(tid)); continue
+                seen_ids.add(str(tid))
+            user_id = str(trk["user"]["id"]) if (not user_id and isinstance(trk.get("user"), dict) and trk["user"].get("id")) else user_id
+            if (row := _hydrate_sc_track_dict(sc_mod, trk)) is not None:
+                _merge_sc_entry(by_perm, items, row)
+
     for url in dict.fromkeys([clean, f"{base}/tracks"] if "/sets/" in parts.path else [f"{base}/sets/released-music", f"{base}/tracks"]):
         if callable(progress_cb):
             progress_cb(f"Indexing SoundCloud {url}")
         for ent in _parse_hydration(sc_mod.curl_fetch_text(url, timeout=10.0)):
             k, d = (ent.get("hydratable"), ent.get("data")) if isinstance(ent, dict) else (None, None)
+            if not api_client_id and k == "apiClient" and isinstance(d, dict) and d.get("id"):
+                api_client_id = str(d["id"])
             user_id = str(d["id"]) if (not user_id and k == "user" and isinstance(d, dict) and d.get("id")) else user_id
             chunk = [d] if (k == "sound" and isinstance(d, dict)) else (d.get("tracks") or [] if k == "playlist" and isinstance(d, dict) else (d["collection"] if isinstance(d, dict) and isinstance(d.get("collection"), list) else []))
-            for trk in (t for t in chunk if isinstance(t, dict)):
-                if tid := trk.get("id"):
-                    if not trk.get("title"):
-                        stub_ids.append(str(tid)); continue
-                    seen_ids.add(str(tid))
-                user_id = str(trk["user"]["id"]) if (not user_id and isinstance(trk.get("user"), dict) and trk["user"].get("id")) else user_id
-                if (title := str(trk.get("title") or "").strip()) and (perm := str(trk.get("permalink_url") or "").split("?", 1)[0].strip()) and perm not in by_perm:
-                    pm, dt, pur = (trk.get("publisher_metadata") if isinstance(trk.get("publisher_metadata"), dict) else {}), str(trk.get("release_date") or trk.get("display_date") or trk.get("created_at") or "")[:10], str(trk.get("purchase_url") or "").strip()
-                    _merge_sc_entry(by_perm, items, {"title": title, "artist": str(pm.get("artist") or (trk.get("user") or {}).get("username") or "").strip(), "soundcloud": perm, "purchase_url": pur if sc_mod._is_http_url(pur) else None, "release_date": dt if sc_mod._DATE_RE.match(dt) else None, "isrc": pm.get("isrc") or None, "upc": pm.get("upc_or_ean") or pm.get("upc") or None, "label": trk.get("label_name") or pm.get("publisher") or None, "embedded_links": sc_mod.extract_store_urls_from_html(str(trk.get("description") or ""))})
+            _ingest_chunk(chunk)
+
+    if api_client_id:
+        cid_q = url_parse.quote(api_client_id)
+        if user_id:
+            uid_q = url_parse.quote(user_id)
+            if isinstance(pl_d := _sc_get_json(sc_mod, f"https://api-v2.soundcloud.com/users/{uid_q}/playlists_without_albums?limit=25&client_id={cid_q}"), dict):
+                for pl in (pl_d.get("collection") or []):
+                    if isinstance(pl, dict) and isinstance(pl.get("tracks"), list):
+                        _ingest_chunk(pl["tracks"])
+            tr_d = _sc_get_json(sc_mod, f"https://api-v2.soundcloud.com/users/{uid_q}/tracks?limit=100&client_id={cid_q}")
+            pages_left = 4
+            while isinstance(tr_d, dict) and isinstance(tr_d.get("collection"), list):
+                _ingest_chunk(tr_d["collection"])
+                next_u = str(tr_d.get("next_href") or "").strip()
+                if not next_u or pages_left <= 0:
+                    break
+                pages_left -= 1
+                tr_d = _sc_get_json(sc_mod, next_u if "client_id=" in next_u else f"{next_u}{'&' if '?' in next_u else '?'}client_id={cid_q}")
+        unhydrated = [tid for tid in dict.fromkeys(stub_ids) if tid not in seen_ids]
+        if unhydrated and callable(progress_cb):
+            progress_cb(f"Hydrating {len(unhydrated)} SoundCloud tracks...")
+        for idx in range(0, len(unhydrated), 45):
+            batch = _sc_get_json(sc_mod, f"https://api-v2.soundcloud.com/tracks?ids={','.join(unhydrated[idx:idx + 45])}&client_id={cid_q}")
+            rows = batch if isinstance(batch, list) else (batch.get("collection") if isinstance(batch, dict) and isinstance(batch.get("collection"), list) else [])
+            _ingest_chunk(rows)
+
     if user_id and (rss_xml := sc_mod.curl_fetch_text(f"https://feeds.soundcloud.com/users/soundcloud:users:{user_id}/sounds.rss", timeout=10.0)):
         for r_item in _parse_sc_rss(rss_xml):
             if r_tid := r_item.pop("track_id", None):
                 seen_ids.add(str(r_tid))
             _merge_sc_entry(by_perm, items, r_item)
-    for s_item in _resolve_sc_stubs([tid for tid in stub_ids if tid not in seen_ids], progress_cb):
-        _merge_sc_entry(by_perm, items, s_item)
+    if not api_client_id:
+        for s_item in _resolve_sc_stubs([tid for tid in stub_ids if tid not in seen_ids], progress_cb):
+            _merge_sc_entry(by_perm, items, s_item)
     return items
 
 def _split_bc_title(raw_title: str, explicit_artist: str, alb_art: str) -> tuple[str, str]:
@@ -150,9 +204,11 @@ def _parse_bc_page(rel_url: str, page_html: str) -> list[dict[str, Any]]:
     cur = tr.get("current") if isinstance(tr.get("current"), dict) else {}
     alb_title = (str(cur.get("title") or "").strip() or None) if (tr.get("item_type") == "album" or "/album/" in rel_url) else None
     alb_art, rel_dt = str(tr.get("artist") or cur.get("artist") or "").strip(), _parse_date(str(tr.get("album_release_date") or cur.get("release_date") or cur.get("publish_date") or ""))
+    art_id = tr.get("art_id") or cur.get("art_id")
+    art_d = {"artwork_url": f"https://f4.bcbits.com/img/a{art_id}_10.jpg"} if art_id else {}
     page_isrc = m_is.group(1) if (m_is := re.search(r'"isrc"\s*:\s*"([A-Z]{2}[A-Z0-9]{3}\d{7})"', page_html)) else None
-    out = [{"title": (tc := _split_bc_title(str(trk["title"]).strip(), str(trk.get("artist") or "").strip(), alb_art))[0], "artist": tc[1], "album": alb_title, "bandcamp": url_parse.urljoin(rel_url, str(trk.get("title_link") or "").strip()).split("?", 1)[0] if trk.get("title_link") else rel_url, "release_date": rel_dt, "isrc": trk.get("isrc") or page_isrc} for trk in (tr.get("trackinfo") if isinstance(tr.get("trackinfo"), list) else []) if isinstance(trk, dict) and str(trk.get("title") or "").strip()]
-    return out or ([{"title": s_title, "artist": alb_art, "album": alb_title, "bandcamp": rel_url, "release_date": rel_dt, "isrc": page_isrc}] if (s_title := str(cur.get("title") or "").strip()) else [])
+    out = [{"title": (tc := _split_bc_title(str(trk["title"]).strip(), str(trk.get("artist") or "").strip(), alb_art))[0], "artist": tc[1], "album": alb_title, "bandcamp": url_parse.urljoin(rel_url, str(trk.get("title_link") or "").strip()).split("?", 1)[0] if trk.get("title_link") else rel_url, "release_date": rel_dt, "isrc": trk.get("isrc") or page_isrc, **art_d} for trk in (tr.get("trackinfo") if isinstance(tr.get("trackinfo"), list) else []) if isinstance(trk, dict) and str(trk.get("title") or "").strip()]
+    return out or ([{"title": s_title, "artist": alb_art, "album": alb_title, "bandcamp": rel_url, "release_date": rel_dt, "isrc": page_isrc, **art_d}] if (s_title := str(cur.get("title") or "").strip()) else [])
 
 def _extract_bc_candidates(music_html: str, base_url: str) -> list[tuple[str, str]]:
     cands, seen = [], set()
@@ -247,7 +303,7 @@ def query_apple_and_deezer(search_term: str, clean_title: str, primary_artist: s
 def _apply_mb_direct(sc_mod: Any, out: dict[str, Any], clean_title: str, primary_artist: str, aliases: Sequence[str], q_art: str, isrc: str | None) -> None:
     mb_q = f'recording:"{clean_title}" AND artist:"{q_art}"'
     mb_url = f"https://musicbrainz.org/ws/2/isrc/{url_parse.quote(isrc.strip())}?inc=url-rels+releases+artist-credits&fmt=json" if (isrc and isrc.strip()) else f"https://musicbrainz.org/ws/2/recording?query={url_parse.quote(mb_q)}&fmt=json&limit=5"
-    for rec in ((sc_mod._http_get_json(mb_url, headers={"User-Agent": "StudioVault/0.6.0"}) or {}).get("recordings") or ()):
+    for rec in ((sc_mod._http_get_json(mb_url, headers={"User-Agent": f"StudioVault/{__version__}"}) or {}).get("recordings") or ()):
         rec_t, rec_a = str(rec.get("title") or "").strip(), " ".join(str(ac.get("name") or "") for ac in (rec.get("artist-credit") or ()) if isinstance(ac, dict)).strip()
         if rec_t and rec_a and sc_mod.titles_match_strict(clean_title, rec_t) and sc_mod.artist_matches_studio(rec_a, primary_artist, aliases):
             out["sources"].append("MusicBrainz")
