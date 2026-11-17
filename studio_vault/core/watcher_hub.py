@@ -2,19 +2,14 @@
 
 from __future__ import annotations
 
-import logging
-import os
-import resource
-import select
-import subprocess
-import threading
-import time
+import json, logging, os, resource, select, subprocess, threading, time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from studio_vault.config.paths import expand_path, file_sha256, sanitize_tilde, stable_id
+from studio_vault.config.paths import expand_path, file_sha256, sanitize_tilde, stable_id, write_json_atomic
 from studio_vault.config.settings import AppSettings, load_static_defaults
+from studio_vault.core.rename_sync import refresh_all_external_bounces, reconcile_als_versions_and_title
 from studio_vault.core.skill_bridge import SkillBridge
 from studio_vault.storage.json_sync import ProjectJsonSync
 
@@ -72,6 +67,7 @@ class WatcherHub:
         self._running, self._extra_dirs = False, set[str]()
         self._watched, self._fd_to_path = dict[str, tuple[int, int, bool]](), dict[int, str]()
         self._pending_saves, self._pending_meta, self._pending_scaffolds = dict[str, float](), dict[str, float](), dict[str, tuple[float, str]]()
+        self._pending_bounces_at: float | None = None
 
     def _emit_notice(self, kind: str, title: str, message: str, project_id: str | None = None) -> None:
         if self._on_notice is not None:
@@ -85,6 +81,17 @@ class WatcherHub:
 
     def _configured_roots(self) -> list[Path]:
         return list(dict.fromkeys(p for r in self._settings_fn().watched_library_dirs if r and str(r).strip() and (p := expand_path(r)).is_dir()))
+
+    def _ext_bounce_roots(self) -> list[Path]:
+        return list(dict.fromkeys(p for r in getattr(self._settings_fn(), "external_bounce_dirs", ()) if r and str(r).strip() and (p := expand_path(r)).is_dir()))
+
+    def _watch_external_bounces(self, base_dir: Path) -> None:
+        if not base_dir.is_dir():
+            return
+        excl = self._ignored_lower | {str(x).strip().lower() for x in getattr(self._settings_fn(), "external_excluded_subdirs", ()) if x}
+        for dirpath, dirnames, _ in os.walk(base_dir):
+            dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d.lower() not in excl)
+            self._watch_path(str(Path(dirpath).resolve()), is_dir=True)
 
     def _all_watch_roots(self) -> list[tuple[Path, bool]]:
         lib_roots = self._configured_roots()
@@ -129,7 +136,7 @@ class WatcherHub:
                 return True
             except OSError as exc:
                 _close_quietly(fd)
-                logger.debug("Unable to watch %s: %s", sanitize_tilde(path_str), exc)
+                logger.debug("Unable to watch %s: %s", sanitize_tilde(path_str), sanitize_tilde(str(exc)))
                 return False
 
     def _unwatch_path(self, path_str: str) -> None:
@@ -175,13 +182,20 @@ class WatcherHub:
             return
         removed = bool(ev.fflags & (select.KQ_NOTE_DELETE | select.KQ_NOTE_RENAME))
         if entry[2]:
+            p_obj = Path(path_str)
+            is_ext = any(p_obj == r or r in p_obj.parents for r in self._ext_bounce_roots())
             if removed and not os.path.isdir(path_str):
                 prefix = path_str.rstrip(os.sep) + os.sep
                 with self._lock:
                     for p in [k for k in self._watched if k == path_str or k.startswith(prefix)]:
                         self._unwatch_path(p)
+            elif is_ext:
+                self._watch_external_bounces(p_obj)
             else:
-                self._scan_tree(Path(path_str), initial=False, now=now)
+                self._scan_tree(p_obj, initial=False, now=now)
+            if is_ext:
+                with self._lock:
+                    self._pending_bounces_at = now + max(0.2, float(self._settings_fn().watcher_debounce_sec))
             return
         if removed:
             self._unwatch_path(path_str)
@@ -197,7 +211,7 @@ class WatcherHub:
             if title and msg:
                 self._emit_notice("watcher", title, msg, pid)
         except (OSError, subprocess.SubprocessError, ValueError, KeyError, RuntimeError) as exc:
-            logger.warning("Watcher SQLite sync failed for %s: %s", sanitize_tilde(proj_dir), exc)
+            logger.warning("Watcher SQLite sync failed for %s: %s", sanitize_tilde(proj_dir), sanitize_tilde(str(exc)))
 
     def _execute_save(self, als_str: str) -> None:
         if not (als_file := Path(als_str)).is_file():
@@ -212,6 +226,12 @@ class WatcherHub:
         committed = self._skill_bridge.commit_saved_als(als_file)
         if (meta := proj_dir / "project.json").is_file():
             self._watch_path(str(meta), is_dir=False)
+            if not committed:
+                try:
+                    if isinstance(parsed := json.loads(meta.read_text(encoding="utf-8")), dict) and reconcile_als_versions_and_title(proj_dir, parsed, song_folder=song_folder, prefer_als=als_file.name):
+                        write_json_atomic(meta, parsed)
+                except (OSError, json.JSONDecodeError, ValueError):
+                    pass
         self._ingest_and_notify(song_folder, proj_dir, git_dir, "Auto-Committed Ableton Save" if committed else None, f"Committed changes in {als_file.name} ({sanitize_tilde(proj_dir)})" if committed else None)
 
     def _execute_scaffold(self, song_str: str, proj_str: str) -> None:
@@ -250,12 +270,23 @@ class WatcherHub:
                 scaffolds = [(p, v[1]) for p, v in list(self._pending_scaffolds.items()) if now >= v[0] and self._pending_scaffolds.pop(p, None) is not None]
                 saves = [p for p, ts in list(self._pending_saves.items()) if now >= ts and self._pending_saves.pop(p, None) is not None]
                 metas = [p for p, ts in list(self._pending_meta.items()) if now >= ts and self._pending_meta.pop(p, None) is not None]
+                refresh_bounces = self._pending_bounces_at is not None and now >= self._pending_bounces_at
+                if refresh_bounces:
+                    self._pending_bounces_at = None
             for parent, proj_d in scaffolds:
                 self._execute_scaffold(parent, proj_d)
             for als_p in saves:
                 self._execute_save(als_p)
             for meta_p in metas:
                 self._execute_meta_sync(meta_p)
+            if refresh_bounces and self._bounce_indexer is not None:
+                refresh_all_external_bounces(self._storage, self._bounce_indexer)
+
+    def _watch_all_roots_now(self, now: float) -> None:
+        for root_path, _ in self._all_watch_roots():
+            self._scan_tree(root_path, initial=True, now=now)
+        for ext_root in self._ext_bounce_roots():
+            self._watch_external_bounces(ext_root)
 
     def start(self) -> bool:
         with self._lock:
@@ -267,9 +298,8 @@ class WatcherHub:
             except OSError as exc:
                 logger.error("Failed to create kqueue handle: %s", exc)
                 return False
-            self._running, now = True, time.monotonic()
-            for root_path, _ in self._all_watch_roots():
-                self._scan_tree(root_path, initial=True, now=now)
+            self._running = True
+            self._watch_all_roots_now(time.monotonic())
             self._thread = threading.Thread(target=self._event_loop, name="studio-vault-kqueue", daemon=True)
             self._thread.start()
             return True
@@ -280,24 +310,20 @@ class WatcherHub:
         if thread is not None and thread.is_alive() and threading.current_thread() is not thread:
             thread.join(timeout=2.0)
         with self._lock:
-            for p in list(self._watched.keys()):
-                self._unwatch_path(p)
+            for p in list(self._watched.keys()): self._unwatch_path(p)
             try:
-                if self._kq is not None:
-                    self._kq.close()
-            except OSError:
-                pass
-            self._kq = None
+                if self._kq is not None: self._kq.close()
+            except OSError: pass
+            self._kq, self._pending_bounces_at = None, None
             self._pending_saves.clear(), self._pending_scaffolds.clear(), self._pending_meta.clear()
 
     def reload_roots(self) -> dict[str, Any]:
-        active = [r for r, _ in self._all_watch_roots()]
+        active = [*[r for r, _ in self._all_watch_roots()], *self._ext_bounce_roots()]
         with self._lock:
             if self._running and self._kq is not None:
                 for w in [w for w in self._watched if not any(Path(w) == r or r in Path(w).parents for r in active)]:
                     self._unwatch_path(w)
-                for r in active:
-                    self._scan_tree(r, initial=True, now=time.monotonic())
+                self._watch_all_roots_now(time.monotonic())
         return self.status()
 
     def add_extra_project_dir(self, project_dir: str | Path) -> None:

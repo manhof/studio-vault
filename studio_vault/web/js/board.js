@@ -249,7 +249,7 @@ function renderTableView(host) {
     }, isPlaying ? "⏸" : "▶");
 
     return el("tr", {
-      dataset: { projectId: p.project_id },
+      className: isPlaying ? "is-playing" : "", dataset: { projectId: p.project_id },
       onClick: () => Bus.emit("project:open", { projectId: p.project_id, tab: "metadata" }),
     }, [
       el("td", {}, el("strong", {}, p.title || "Untitled")),
@@ -330,9 +330,9 @@ export function renderWorkspaceView() {
 export function initBoard() {
   Bus.on("theme:changed", () => { if (S.screen === "workspace") renderWorkspaceView(); });
   Bus.on("playback:state", () => {
-    document.querySelectorAll(".proj-card[data-project-id]").forEach((card) => {
-      card.classList.toggle("is-playing", card.dataset.projectId === S.player.projectId && S.player.playing);
-    });
+    const syncPlaying = (n) => n.classList.toggle("is-playing", n.dataset.projectId === S.player.projectId && S.player.playing);
+    document.querySelectorAll(".proj-card[data-project-id]").forEach(syncPlaying);
+    document.querySelectorAll(".proj-table tbody tr[data-project-id]").forEach(syncPlaying);
     document.querySelectorAll("button[data-play-project]").forEach((btn) => {
       btn.textContent = btn.dataset.playProject === S.player.projectId && S.player.playing ? "⏸" : "▶";
     });

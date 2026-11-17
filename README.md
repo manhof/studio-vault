@@ -1,6 +1,6 @@
-# Studio Vault (`v0.7.0`)
+# Studio Vault (`v0.7.1`)
 
-**Version**: `0.7.0`  
+**Version**: `0.7.1`  
 **Bundle Identifier**: `com.studiovault.app`  
 **Platform**: macOS 13+ (Apple Silicon & Intel, Cocoa `WKWebView` + SQLite WAL + Vanilla ES Modules)
 
@@ -9,6 +9,8 @@
 ---
 
 ## Key Capabilities
+
+- **Safe Folder & Title Rename Sync, `.als` `Vxx`/Lock, External Bounce Watch & Zebra Shading (`v0.7.1`)**: Automatically promotes highest `-Vxx` iterations and title-matching Main Mix `.als` files while locking manual selections (`active_als_locked`); migrates Finder-renamed folders (`artwork_thumbs`/`git_commits_cache`) and prunes deleted rows on scan; supports 1-click **Rename Folder on Disk** (`rename_project_folder`, guarded against shared EP/library roots) with Git/note/bounce preservation; matches `(Formerly ...)` and `previous_titles` external bounces via live `kqueue` watches; and adds toggleable **Alternating Row & Card Shading** (`alternating_rows`).
 
 - **Songstats MCP, Multi-SoundCloud, Strict Bootleg Isolation & Ownership/Cover Repair (`v0.7.0`)**: Integrates the **Songstats MCP** Streamable HTTP (`2025-03-26`) connector (`songstats_mcp.py`, JSON + SSE) with **OAuth 2.1 Dynamic Client Registration + PKCE (`S256`)** loopback flow (`songstats_connect_start`/`auth_status`/`disconnect`), Keychain token storage + automatic `401` refresh, and unified **Beatport** (`/track/`), **Traxsource** (`/track/`), Spotify, Apple Music, SoundCloud, ISRC, label, release date, and `1400x1400` Beatport artwork enrichment. Adds SoundCloud `api-v2` `>60`-stub batch hydration (`-t500x500.jpg`), multi-upload **`soundcloud_links`** editor (`songstats_and_art_ui.js`), download-gate (`promo.*`, `boostdj.co`, `toneden.io`) & Hypeddit carousel isolation, strict SoundCloud/Bandcamp-only bootleg isolation + commercial purge, and Apple/Spotify link ownership + protected Beatport/local cover repair (`catalog_audit.py`, `1400x1400` -> `500x500` CDN fallback, direct Cover URL paste).
 
@@ -122,3 +124,4 @@ NOTARY_PROFILE="<KEYCHAIN_NOTARY_PROFILE>" \
 - Multi-store release enrichment, Smart-Link extraction & contextual help archive (`v0.5.0`): [docs/plans/archive/06_release_enrichment_smart_link_and_help_tips.md](./docs/plans/archive/06_release_enrichment_smart_link_and_help_tips.md)
 - Topbar batch pull, live lookup progress, duplicate combining & catalog fixes archive (`v0.6.0`): [docs/plans/archive/07_topbar_live_lookup_and_duplicate_merge.md](./docs/plans/archive/07_topbar_live_lookup_and_duplicate_merge.md)
 - Songstats MCP OAuth, multi-SoundCloud, bootleg isolation & cover repair archive (`v0.7.0`): [docs/plans/archive/08_songstats_mcp_multi_sc_and_cover_repair.md](./docs/plans/archive/08_songstats_mcp_multi_sc_and_cover_repair.md)
+- Title/folder rename sync, `.als` `Vxx`/lock, external bounce watch & zebra shading archive (`v0.7.1`): [docs/plans/archive/09_rename_sync_and_zebra_shading.md](./docs/plans/archive/09_rename_sync_and_zebra_shading.md)

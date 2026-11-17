@@ -25,7 +25,23 @@
   --fs-xl: calc(var(--base-font-px) * 1.75px);
   --kanban-col-w: clamp(268px, calc(286px * var(--ui-scale, 1)), 380px);
   --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --row-odd: var(--bg);
+  --row-alt-on: color-mix(in srgb, var(--raised) 52%, var(--bg));
+  --card-alt-on: color-mix(in srgb, var(--panel) 50%, var(--raised));
+  --card-border-alt-on: color-mix(in srgb, var(--line-strong) 38%, var(--line));
+  --col-alt-on: color-mix(in srgb, var(--bg) 38%, var(--panel));
+  --row-alt: var(--row-alt-on);
+  --card-alt: var(--card-alt-on);
+  --card-border-alt: var(--card-border-alt-on);
+  --col-alt: var(--col-alt-on);
   color-scheme: dark;
+}
+
+html[data-zebra="off"] {
+  --row-alt: var(--row-odd);
+  --card-alt: var(--raised);
+  --card-border-alt: var(--line);
+  --col-alt: var(--panel);
 }
 
 *, *::before, *::after { box-sizing: border-box; }

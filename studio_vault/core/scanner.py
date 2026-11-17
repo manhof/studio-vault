@@ -8,8 +8,14 @@ import os
 from pathlib import Path
 from typing import Any, Callable
 
-from studio_vault.config.paths import expand_path, sanitize_tilde, stable_id
+from studio_vault.config.paths import expand_path, file_sha256, sanitize_tilde, stable_id, write_json_atomic
 from studio_vault.core.bounce_indexer import BounceIndexer
+from studio_vault.core.rename_sync import (
+    _clean_folder_title,
+    als_needs_resync,
+    reconcile_als_versions_and_title,
+    reconcile_moved_or_deleted_projects,
+)
 from studio_vault.core.skill_bridge import SkillBridge
 from studio_vault.storage.json_sync import ProjectJsonSync
 
@@ -130,19 +136,40 @@ class LibraryScanner:
         total = len(ordered)
         scanned_count = 0
         indexed_pids: set[str] = set()
+        pre_sync_shas: dict[str, str] = {}
+        single_folder_counts: dict[str, int] = {}
+        for sf, _pd, _gd, is_t in ordered:
+            if not is_t:
+                single_folder_counts[str(sf)] = single_folder_counts.get(str(sf), 0) + 1
 
         for idx, (song_folder, proj_dir, git_dir, is_tombstone) in enumerate(ordered, 1):
             label = song_folder.name if song_folder != proj_dir else proj_dir.name
             if progress_cb is not None:
                 progress_cb(idx, total, label)
             try:
+                resynced = False
+                meta_file = proj_dir / "project.json"
+                is_single = (not is_tombstone) and song_folder not in valid_roots and single_folder_counts.get(str(song_folder), 0) == 1
+                if not is_tombstone and meta_file.is_file():
+                    try:
+                        parsed = json.loads(meta_file.read_text(encoding="utf-8"))
+                    except (OSError, json.JSONDecodeError, ValueError):
+                        parsed = None
+                    if isinstance(parsed, dict) and (
+                        als_needs_resync(proj_dir, parsed)
+                        or (is_single and (ft := _clean_folder_title(song_folder.name)) and ft.lower() != str(parsed.get("title") or "").strip().lower() and ft.lower() not in {str(x).strip().lower() for x in (parsed.get("previous_titles") or []) if x})
+                    ):
+                        pre_sync_shas[str(proj_dir)] = file_sha256(meta_file)
+                        if reconcile_als_versions_and_title(proj_dir, parsed, single_track_folder=is_single, song_folder=song_folder):
+                            write_json_atomic(meta_file, parsed)
+                            resynced = True
                 expected_pid = stable_id(str(proj_dir))
                 pid = ProjectJsonSync.ingest_project_json(
                     self._storage,
                     str(song_folder),
                     str(proj_dir),
                     git_dir,
-                    force=(force or is_tombstone),
+                    force=(force or is_tombstone or resynced),
                 )
                 if pid not in indexed_pids:
                     self._bounce_indexer.index_project_bounces(pid, external_map=external_map)
@@ -152,8 +179,15 @@ class LibraryScanner:
             except (OSError, ValueError, KeyError) as exc:
                 logger.warning("Scan ingest error for %s: %s", sanitize_tilde(proj_dir), exc)
 
+        recon = reconcile_moved_or_deleted_projects(self._storage, valid_roots, seen_proj_dirs, pre_sync_shas=pre_sync_shas)
+        for mpid in recon.get("migrated_pids", ()):
+            if mpid not in indexed_pids:
+                self._bounce_indexer.index_project_bounces(mpid, external_map=external_map)
+
         return {
             "scanned": scanned_count,
             "roots": [sanitize_tilde(r) for r in valid_roots],
             "untracked": untracked_als,
+            "migrated": recon.get("migrated", 0),
+            "pruned": recon.get("pruned", 0),
         }

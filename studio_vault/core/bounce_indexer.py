@@ -2,14 +2,8 @@
 
 from __future__ import annotations
 
-import json
-import logging
-import math
-import os
-import re
-import shutil
-import struct
-import subprocess
+import json, logging, math, os, re, shutil, struct, subprocess
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -17,6 +11,7 @@ from typing import Any, Callable
 from studio_vault.config.paths import expand_path, sanitize_tilde, stable_id
 from studio_vault.config.settings import AppSettings
 from studio_vault.core.release_and_mixes import get_merged_project_dirs
+from studio_vault.core.rename_sync import extract_previous_titles
 from studio_vault.storage.json_sync import ProjectJsonSync
 from studio_vault.types import BounceTrackDTO, format_timestamp
 
@@ -33,14 +28,24 @@ _MIX_HINTS: tuple[tuple[str, str], ...] = (("radio", "Radio Edit"), ("extended",
 def normalize_track_key(raw: str, strip_artist: bool = True, strip_mix: bool = True) -> str:
     """Normalize track/folder names into lowercase alphanumeric keys."""
     text = re.sub(r"\.(wav|aif|aiff|flac|mp3|m4a)$", "", str(raw or "").strip(), flags=re.IGNORECASE)
-    if strip_artist and " - " in text:
-        text = text.split(" - ", 1)[1].strip()
     text = re.sub(r"\[[^\]]*\]", " ", text)
     if strip_mix:
-        text = re.sub(r"\([^)]*(?:mix|edit|dub|version|master|demo|v\d+)[^)]*\)", " ", text, flags=re.IGNORECASE)
+        text = re.sub(r"\([^)]*(?:\b(?:formerly|fka|aka)\b|mix|edit|dub|version|master|demo|v\d+)[^)]*\)", " ", text, flags=re.IGNORECASE)
         text = re.sub(r"[-_\s]+[vV]\d+\b", " ", text)
+        text = re.sub(r"[\s\-–—(]+(?:\b\d{1,2}[-/\.]\d{1,2}[-/\.]\d{2,4}\b|\b\d{4}[-/\.]\d{1,2}[-/\.]\d{1,2}\b)\s*\)?\s*$", " ", text).strip()
+    if strip_artist and " - " in text:
+        text = text.split(" - ", 1)[1].strip()
     text = re.sub(r"[^a-z0-9]+", " ", text.lower().replace("@", " at ").replace("&", " and "))
     return re.sub(r"\s+", " ", text).strip()
+
+
+def extract_former_title_keys(raw: str) -> list[str]:
+    """Capture normalized track keys from '(formerly ...)', '(fka ...)', or '(aka ...)' tags."""
+    keys: list[str] = []
+    for m in re.finditer(r"\b(?:formerly|fka|aka)\s+([^)\]]+)", str(raw or ""), flags=re.IGNORECASE):
+        if (k := normalize_track_key(m.group(1))) and k not in keys:
+            keys.append(k)
+    return keys
 
 
 def _infer_mix_version(filename: str) -> str:
@@ -160,10 +165,11 @@ class BounceIndexer:
                 curr = Path(dirpath)
                 f_key = normalize_track_key(curr.name) if curr != root else ""
                 f_alias = (aliases.get(normalize_track_key(curr.name, False, False)) or aliases.get(f_key) or "") if curr != root else ""
+                f_former = extract_former_title_keys(curr.name) if curr != root else []
                 for fname in (f for f in sorted(filenames) if not f.startswith(".") and Path(f).suffix.lower() in _EXT_PRIORITY):
                     fpath = (curr / fname).resolve()
                     n_key, full_key = normalize_track_key(fname), normalize_track_key(fname, False, True)
-                    for k in (f_key, f_alias, n_key, full_key, aliases.get(n_key) or aliases.get(full_key) or ""):
+                    for k in (f_key, f_alias, *f_former, n_key, full_key, aliases.get(n_key) or aliases.get(full_key) or ""):
                         if k and fpath not in index.setdefault(k, []):
                             index[k].append(fpath)
         return index
@@ -230,7 +236,7 @@ class BounceIndexer:
                 except OSError:
                     continue
 
-        for ext_path in self._match_external_paths(str(row.get("title") or ""), ext_map):
+        for ext_path in self._match_external_paths(str(row.get("title") or ""), ext_map, extra_titles=extract_previous_titles(disk_data or row)):
             _push(ext_path, "external_bounce", _infer_mix_version(ext_path.name), "demo", {})
 
         records = [r for p_obj, kind, mv, mt, c in raw_items for r in [self._build_record(project_id, project_dir, song_folder, p_obj, kind, mv, mt, c)] if r]
@@ -238,10 +244,10 @@ class BounceIndexer:
         self._storage.replace_project_bounces(project_id, records)
         return self._storage.list_bounces(project_id)
 
-    def _match_external_paths(self, title: str, external_map: dict[str, list[Path]]) -> list[Path]:
-        if not title or not external_map:
+    def _match_external_paths(self, title: str, external_map: dict[str, list[Path]], extra_titles: Sequence[str] = ()) -> list[Path]:
+        if (not title and not extra_titles) or not external_map:
             return []
-        cand_keys = {k for k in (normalize_track_key(title), normalize_track_key(re.sub(r"\([^)]*\)", "", title))) if k}
+        cand_keys = {k for raw_t in (title, *extra_titles) if raw_t and str(raw_t).strip() for k in (normalize_track_key(raw_t), normalize_track_key(re.sub(r"\([^)]*\)", "", raw_t))) if k}
         for raw_k, raw_v in self._settings_fn().title_aliases.items():
             nk, nv = normalize_track_key(raw_k, False, False), normalize_track_key(raw_v)
             if nk in cand_keys and nv:

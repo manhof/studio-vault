@@ -57,8 +57,8 @@ def sanitize_tilde(raw_path: str | Path | None) -> str:
     home = str(Path.home())
     if text == home:
         return "~"
-    if text.startswith(home + os.sep):
-        return "~" + text[len(home):]
+    if home and (home + os.sep) in text:
+        return text.replace(home + os.sep, "~" + os.sep)
     return text
 
 

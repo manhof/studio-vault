@@ -56,7 +56,7 @@ function updateFooter() {
 }
 
 function updateTopbarAndHub() {
-  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.7.0"}`;
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.7.1"}`;
   const running = Boolean(S.watcher?.running);
   $("watcher-dot")?.classList.toggle("connected", running);
   if ($("watcher-label")) $("watcher-label").textContent = running ? "Watcher Live" : "Watcher Off";
@@ -166,6 +166,7 @@ export async function openProjectDrawer(projectId, tab = null) {
     const detail = await api("get_project_detail", { project_id: projectId });
     Object.assign(S, { activeProjectId: projectId, activeDetail: detail, activeDrawer: "project" });
     upsertProjectCard(detail.card);
+    syncBoardUI();
     $("aux-drawer")?.setAttribute("hidden", "");
     $("drawer-backdrop")?.removeAttribute("hidden");
     $("project-drawer")?.removeAttribute("hidden");

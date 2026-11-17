@@ -128,6 +128,7 @@
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
+.kanban-col:nth-child(even) { background: var(--col-alt); }
 .kanban-col.drag-over {
   border-color: var(--accent);
   box-shadow: inset 0 0 0 1px var(--accent);
@@ -176,6 +177,7 @@
   cursor: pointer;
   transition: border-color 0.14s ease, background 0.14s ease;
 }
+.proj-card:nth-child(even) { background: var(--card-alt); border-color: var(--card-border-alt); }
 .proj-card:hover {
   border-color: var(--line-strong);
   background: color-mix(in srgb, var(--accent) 6%, var(--raised));
@@ -302,7 +304,10 @@
 .proj-table th.sortable { cursor: pointer; user-select: none; }
 .proj-table th.sortable:hover { color: var(--ink); }
 .proj-table td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
-.proj-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 8%, var(--raised)); }
+.proj-table tbody tr { background: var(--row-odd); cursor: pointer; transition: background 0.12s ease; }
+.proj-table tbody tr:nth-child(even) { background: var(--row-alt); }
+.proj-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 11%, var(--raised)); }
+.proj-table tbody tr.is-playing { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); box-shadow: inset 3px 0 0 var(--accent); }
 .table-actions {
   display: inline-flex;
   align-items: center;
@@ -330,3 +335,4 @@
   justify-content: space-between;
   gap: 12px;
 }
+.feedback-list .feedback-card:nth-child(even) { background: var(--row-alt); }

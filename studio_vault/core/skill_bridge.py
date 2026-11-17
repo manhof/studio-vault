@@ -40,7 +40,7 @@ def ensure_git_identity(git_dir: str | Path) -> None:
             if res.returncode != 0 or not res.stdout.strip():
                 subprocess.run(["git", "config", key, val], cwd=cwd, capture_output=True, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
-        logger.debug("Unable to verify git identity in %s: %s", sanitize_tilde(cwd), exc)
+        logger.debug("Unable to verify git identity in %s: %s", sanitize_tilde(cwd), sanitize_tilde(str(exc)))
 
 
 class SkillBridge:
@@ -72,7 +72,7 @@ class SkillBridge:
             try:
                 self._mods[name] = importlib.import_module(f"lib.{name}")
             except (ImportError, OSError, SyntaxError, ValueError) as exc:
-                logger.warning("Failed to import lib.%s from %s: %s", name, sanitize_tilde(scripts_str), exc)
+                logger.warning("Failed to import lib.%s from %s: %s", name, sanitize_tilde(scripts_str), sanitize_tilde(str(exc)))
                 self._mods[name] = None
             return self._mods[name]
 
@@ -88,7 +88,7 @@ class SkillBridge:
                 if hier and hier.get("project_dir"):
                     return hier
             except OSError as exc:
-                logger.warning("find_project_hierarchy error on %s: %s", sanitize_tilde(curr), exc)
+                logger.warning("find_project_hierarchy error on %s: %s", sanitize_tilde(curr), sanitize_tilde(str(exc)))
         return self._fallback_hierarchy(curr)
 
     def _fallback_hierarchy(self, curr: Path) -> dict[str, Any] | None:
@@ -141,7 +141,7 @@ class SkillBridge:
                     loaded.setdefault("mastering", {"type": "unmastered", "files": []})
                     return loaded
             except (OSError, json.JSONDecodeError, ValueError) as exc:
-                logger.warning("Corrupt project.json at %s: %s", sanitize_tilde(meta_file), exc)
+                logger.warning("Corrupt project.json at %s: %s", sanitize_tilde(meta_file), sanitize_tilde(str(exc)))
         als_files = hier.get("als_files", [])
         title = Path(hier.get("parent_folder") or hier["project_dir"]).name
         title = title[:-8].strip() if title.lower().endswith(" project") else title
@@ -174,20 +174,38 @@ class SkillBridge:
             if s_path.exists() and s_path != p_path:
                 mu.set_macos_finder_tag(str(s_path), norm_status, pm.STATUS_MAP)
         except (OSError, subprocess.SubprocessError) as exc:
-            logger.debug("Finder tag update skipped for %s: %s", sanitize_tilde(p_path), exc)
+            logger.debug("Finder tag update skipped for %s: %s", sanitize_tilde(p_path), sanitize_tilde(str(exc)))
 
     def activate_als(self, project_dir: str | Path, filename: str) -> dict[str, Any]:
+        tc = str(filename or "").strip()
+        if not tc:
+            raise ValueError("ALS filename is required.")
         hier, ge, pm = self._require_hierarchy(project_dir), self.get_lib("git_engine"), self.get_lib("project_meta")
         if ge is not None and pm is not None:
             data, meta_path = pm.load_or_create_metadata(hier)
-            matched, err = ge.activate_version(hier, data, meta_path, filename)
+            matched, err = ge.activate_version(hier, data, meta_path, tc)
             if err or not matched:
-                raise ValueError(err or f"Could not activate {filename}")
+                raise ValueError(err or f"Could not activate {tc}")
             return {"ok": True, "active_als": matched, "meta_path": str(meta_path)}
         meta_path_str, data = self.sync_project_metadata(hier["project_dir"])
-        data["als_file"], data["updated_at"] = filename.strip(), datetime.now().isoformat()
+        pdir = Path(hier["project_dir"])
+        from studio_vault.core.release_and_mixes import resolve_als_disk_map
+        als_map = resolve_als_disk_map({"project_dir": str(pdir), "merged_project_dirs": data.get("merged_project_dirs")})
+        cands = sorted(als_map.keys(), key=str.lower)
+        tl = tc.lower()
+        matched_fn = (
+            next((c for c in cands if c == tc), None)
+            or next((c for c in cands if c.lower() == tl), None)
+            or next((c for c in cands if Path(c).stem.lower() == Path(tl).stem.lower()), None)
+            or next((c for c in cands if tl in c.lower()), None)
+        )
+        if not matched_fn:
+            raise ValueError(f"Could not find '{tc}' among project .als files.")
+        data["als_file"], data["active_als_locked"], data["updated_at"] = matched_fn, True, datetime.now().isoformat()
+        from studio_vault.core.rename_sync import reconcile_als_versions_and_title
+        reconcile_als_versions_and_title(pdir, data)
         write_json_atomic(meta_path_str, data)
-        return {"ok": True, "active_als": data["als_file"], "meta_path": meta_path_str}
+        return {"ok": True, "active_als": matched_fn, "meta_path": meta_path_str}
 
     def pin_als(self, project_dir: str | Path, filename: str, pinned: bool) -> dict[str, Any]:
         hier, ge, pm = self._require_hierarchy(project_dir), self.get_lib("git_engine"), self.get_lib("project_meta")
@@ -232,7 +250,7 @@ class SkillBridge:
             try:
                 return bool(ac.auto_scaffold_project(p_parent, p_proj, norm_als, author_name="Studio Vault", author_email="vault@local"))
             except (OSError, subprocess.SubprocessError, ValueError, gzip.BadGzipFile, ET.ParseError) as exc:
-                logger.warning("auto_scaffold_project failed on %s: %s", sanitize_tilde(p_parent), exc)
+                logger.warning("auto_scaffold_project failed on %s: %s", sanitize_tilde(p_parent), sanitize_tilde(str(exc)))
                 return False
         if os.path.exists(os.path.join(p_parent, ".git")):
             return False
@@ -244,7 +262,7 @@ class SkillBridge:
             subprocess.run(["git", "commit", "-m", f"checkpoint({data.get('title', 'Project')}): Initial track repository setup"], cwd=p_parent, capture_output=True, check=True)
             return True
         except (OSError, subprocess.SubprocessError) as exc:
-            logger.warning("Fallback scaffold failed on %s: %s", sanitize_tilde(p_parent), exc)
+            logger.warning("Fallback scaffold failed on %s: %s", sanitize_tilde(p_parent), sanitize_tilde(str(exc)))
             return False
 
     def commit_saved_als(self, als_path: str | Path) -> bool:
@@ -252,7 +270,7 @@ class SkillBridge:
         try:
             return bool(ac.commit_saved_als(target, author_name="Studio Vault", author_email="vault@local")) if ac is not None else False
         except (OSError, subprocess.SubprocessError, ValueError, gzip.BadGzipFile, ET.ParseError) as exc:
-            logger.warning("commit_saved_als failed on %s: %s", sanitize_tilde(target), exc)
+            logger.warning("commit_saved_als failed on %s: %s", sanitize_tilde(target), sanitize_tilde(str(exc)))
             return False
 
     def normalize_label(self, label: str | None) -> str | None:
@@ -285,7 +303,7 @@ class SkillBridge:
             st["plist_path"], st["log_path"] = sanitize_tilde(st.get("plist_path")), sanitize_tilde(st.get("log_path"))
             return st
         except (OSError, subprocess.SubprocessError) as exc:
-            logger.warning("launchd_status check failed: %s", exc)
+            logger.warning("launchd_status check failed: %s", sanitize_tilde(str(exc)))
             return default
 
     def _call_daemon(self, method: str) -> bool:
@@ -293,7 +311,7 @@ class SkillBridge:
         try:
             return bool(getattr(dm, method)()) if dm is not None else False
         except (OSError, subprocess.SubprocessError, RuntimeError) as exc:
-            logger.warning("daemon_manager.%s failed: %s", method, exc)
+            logger.warning("daemon_manager.%s failed: %s", method, sanitize_tilde(str(exc)))
             return False
 
     def launchd_stop(self) -> bool:

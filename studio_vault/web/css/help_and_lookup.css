@@ -108,6 +108,7 @@
   min-width: 0;
 }
 .batch-track-row:last-child { border-bottom: none; }
+.batch-track-row:nth-child(even) { background: var(--row-alt); }
 .batch-track-row:hover { background: color-mix(in srgb, var(--accent) 8%, var(--bg)); }
 .batch-track-row input[type="checkbox"] { accent-color: var(--accent); margin-top: 3px; flex-shrink: 0; }
 .batch-track-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -289,6 +290,14 @@
   border-color: color-mix(in srgb, var(--accent) 44%, var(--line));
   background: color-mix(in srgb, var(--accent) 13%, var(--bg));
 }
+
+/* Project Folder Path & Safe Rename Bar */
+.folder-sync-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; min-width: 0;
+}
+.folder-sync-path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 1 1 200px; min-width: 0; font-size: var(--fs-xs); color: var(--soft); word-break: break-all; }
+.folder-sync-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-shrink: 0; }
 
 @media (max-width: 700px) {
   .store-link-row, .multi-sc-row, .artwork-url-row, .songstats-apikey-row { flex-wrap: wrap; }

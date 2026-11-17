@@ -171,6 +171,7 @@ class ProjectJsonSync:
             if not data:
                 data = {
                     "title": row["title"], "artist": row["artist"], "remixer": row["remixer"],
+                    "previous_titles": list(row.get("previous_titles") or []),
                     "featured_artists": list(row["featured_artists"]),
                     "additional_collaborators": list(row["collaborators"]),
                     "project_type": row["project_type"], "status": row["status"],

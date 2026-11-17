@@ -216,7 +216,7 @@ class SongstatsMcpClient:
         """Run MCP initialize, notifications/initialized, and tools/list (cached per instance)."""
         with self._lock:
             if self._initialized and self._tools is not None: return list(self._tools)
-            self._post_rpc("initialize", {"protocolVersion": _PROTO, "capabilities": {}, "clientInfo": {"name": "Studio Vault", "version": "0.7.0"}})
+            self._post_rpc("initialize", {"protocolVersion": _PROTO, "capabilities": {}, "clientInfo": {"name": "Studio Vault", "version": __version__}})
             self._post_rpc("notifications/initialized", is_notification=True)
             resp = self._post_rpc("tools/list", {})
             res = resp["result"] if isinstance(resp.get("result"), dict) else resp

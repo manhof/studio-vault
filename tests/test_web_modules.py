@@ -187,6 +187,24 @@ def test_css_dark_studio_tokens_and_half_screen_overflow_rules() -> None:
     ):
         assert rule_snippet in combined_css, f"Missing Split-View responsive CSS rule '{rule_snippet}'"
 
+    for zebra_token in (
+        "--row-odd", "--row-alt", "--row-alt-on", "--card-alt", "--card-alt-on",
+        "--card-border-alt", "--card-border-alt-on", "--col-alt", "--col-alt-on", 'html[data-zebra="off"]',
+    ):
+        assert zebra_token in combined_css, f"Missing zebra shading token/rule '{zebra_token}'"
+    theme_js = (JS_DIR / "theme.js").read_text(encoding="utf-8")
+    assert "--row-alt-on" in theme_js and "removeProperty" in theme_js
+
+    hub_css = (CSS_DIR / "hub_and_board.css").read_text(encoding="utf-8")
+    assert hub_css.index(".proj-table tbody tr:nth-child(even)") < hub_css.index(".proj-table tbody tr:hover")
+    assert hub_css.index(".proj-table tbody tr:nth-child(even)") < hub_css.index(".proj-table tbody tr.is-playing")
+    assert hub_css.index(".proj-card:nth-child(even)") < hub_css.index(".proj-card:hover")
+    assert hub_css.index(".proj-card:nth-child(even)") < hub_css.index(".proj-card.is-playing")
+    assert hub_css.index(".kanban-col:nth-child(even)") < hub_css.index(".kanban-col.drag-over")
+
+    help_css = (CSS_DIR / "help_and_lookup.css").read_text(encoding="utf-8")
+    assert help_css.index(".batch-track-row:nth-child(even)") < help_css.index(".batch-track-row:hover")
+
 
 def _iter_repo_checked_files() -> list[Path]:
     roots = [

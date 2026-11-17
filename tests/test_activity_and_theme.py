@@ -44,11 +44,12 @@ REQUIRED_THEME_TOKENS = {
 
 
 def test_version_and_theme_presets_in_static_defaults() -> None:
-    assert __version__ == "0.7.0"
+    assert __version__ == "0.7.1"
     defs = load_static_defaults()
-    assert defs["version"] == "0.7.0"
+    assert defs["version"] == "0.7.1"
     assert defs["base_font_px"] == 16
     assert defs["theme_preset"] == "high_contrast_dark"
+    assert defs["alternating_rows"] is True
 
     presets = defs["theme_presets"]
     for key in ("high_contrast_dark", "daylight_light", "warm_console", "midnight_oled"):
@@ -91,6 +92,8 @@ def test_app_settings_font_scale_clamping_and_hex_color_validation() -> None:
     assert cfg_custom.theme_preset == "custom"
     assert cfg_custom.custom_colors == {"--bg": "#112233", "--accent": "#aabbcc"}
     assert cfg_custom.status_colors == {"wip": "#ffaa00", "ready to send": "#22cc88"}
+    assert AppSettings().alternating_rows is True
+    assert AppSettings.from_dict({"alternating_rows": False}).alternating_rows is False
 
 
 def test_normalize_iso_timestamp_handles_utc_offsets_and_fractional_seconds() -> None:
@@ -262,13 +265,17 @@ def test_summarize_row_last_change_length_cap_and_backend_integration(tmp_path: 
                 "patch": {
                     "base_font_px": 19,
                     "theme_preset": "warm_console",
+                    "alternating_rows": False,
                     "status_colors": {"wip": "#12ab34"},
                 }
             },
         )
         assert updated_cfg["base_font_px"] == 19
         assert updated_cfg["theme_preset"] == "warm_console"
+        assert updated_cfg["alternating_rows"] is False
         assert updated_cfg["status_colors"] == {"wip": "#12ab34"}
+        assert storage.get_settings().alternating_rows is False
+        assert backend.dispatch_rpc("settings_get")["alternating_rows"] is False
     finally:
         backend.shutdown()
         storage.close()

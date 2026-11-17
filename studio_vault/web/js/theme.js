@@ -95,7 +95,30 @@ export function applyThemeAndScale(settings = null, staticDefaults = null) {
     if (tokens[key]) rootStyle.setProperty(key, tokens[key]);
   }
   rootStyle.setProperty("--on-accent", relLuminance(tokens["--accent"]) > 0.36 ? "#06131f" : "#f8fafc");
-  rootStyle.colorScheme = relLuminance(tokens["--bg"]) > 0.45 ? "light" : "dark";
+  const bgLum = relLuminance(tokens["--bg"]);
+  const raisedLum = relLuminance(tokens["--raised"]);
+  const isLight = bgLum > 0.45;
+  const sameSurface = Math.abs(raisedLum - bgLum) < 0.008;
+  const zebraOff = cfg.alternating_rows === false;
+  rootStyle.colorScheme = isLight ? "light" : "dark";
+  rootStyle.setProperty("--row-odd", isLight ? "var(--panel)" : "var(--bg)");
+  rootStyle.setProperty(
+    "--row-alt-on",
+    sameSurface ? "color-mix(in srgb, var(--ink) 4.5%, var(--bg))"
+      : isLight ? "color-mix(in srgb, var(--bg) 72%, var(--panel))" : "color-mix(in srgb, var(--raised) 52%, var(--bg))"
+  );
+  rootStyle.setProperty(
+    "--card-alt-on",
+    sameSurface ? "color-mix(in srgb, var(--ink) 4.5%, var(--raised))"
+      : isLight ? "color-mix(in srgb, var(--panel) 58%, var(--raised))" : "color-mix(in srgb, var(--panel) 50%, var(--raised))"
+  );
+  rootStyle.setProperty("--card-border-alt-on", "color-mix(in srgb, var(--line-strong) 38%, var(--line))");
+  rootStyle.setProperty(
+    "--col-alt-on",
+    isLight ? "color-mix(in srgb, var(--bg) 45%, var(--panel))" : "color-mix(in srgb, var(--bg) 38%, var(--panel))"
+  );
+  for (const k of ["--row-alt", "--card-alt", "--card-border-alt", "--col-alt"]) rootStyle.removeProperty(k);
+  if (document.documentElement.dataset) document.documentElement.dataset.zebra = zebraOff ? "off" : "on";
 
   clearCssTokenCache();
   Bus.emit("theme:changed", { baseFontPx, themePreset: cfg.theme_preset || "high_contrast_dark", tokens });
@@ -215,12 +238,24 @@ export function renderAppearanceDrawer(container) {
     return el("label", { className: "color-swatch-item" }, [picker, el("span", {}, st.label)]);
   });
 
+  const zebraBox = el("input", {
+    type: "checkbox",
+    checked: cfg.alternating_rows !== false,
+    onChange: () => {
+      const alternating_rows = Boolean(zebraBox.checked);
+      S.settings = { ...(S.settings || {}), alternating_rows };
+      applyThemeAndScale();
+      persistPatch({ alternating_rows });
+    },
+  });
+
   container.appendChild(el("div", { className: "drawer-stack" }, [
     el("section", { className: "panel-section" }, [
-      el("h3", {}, "Font Size & UI Scale"),
+      el("h3", {}, "Font Size & View Density"),
       el("div", { className: "font-scale-row" }, [rangeIn, valLabel]),
       el("div", { className: "pill-row" }, quickSizes),
       el("p", { className: "muted-meta" }, "Shortcuts: ⌘+ / ⌘- / ⌘0"),
+      el("label", { className: "checkbox-inline" }, [zebraBox, "Alternating Row & Card Shading"]),
     ]),
     el("section", { className: "panel-section" }, [
       el("h3", {}, "Color Theme Presets"),

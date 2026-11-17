@@ -15,6 +15,7 @@ from studio_vault.core.bounce_indexer import AUDIO_EXTENSIONS
 from studio_vault.core.credit_normalizer import repair_library_credits, resolve_project_als_path
 from studio_vault.core.duplicate_merger import find_duplicate_project_groups
 from studio_vault.core.release_and_mixes import clean_library_release_dates, clear_project_date_field, discover_project_als_files, get_merged_project_dirs, is_signed_status, resolve_als_disk_map, sanitize_release_date_for_status
+from studio_vault.core.rename_sync import append_previous_title, can_rename_project_folder, extract_previous_titles
 from studio_vault.core.store_connectors import extract_soundcloud_links, normalize_links_dict, normalize_soundcloud_links
 from studio_vault.platform import open_in_ableton_live
 from studio_vault.storage.json_sync import ProjectJsonSync
@@ -129,9 +130,11 @@ class ProjectsApiMixin:
         rel_clean["links"] = normalize_links_dict(rel_clean.get("links"))
         rel_clean["soundcloud_links"] = extract_soundcloud_links(rel_clean)
 
+        watched_roots = {expand_path(r) for r in getattr(self._settings, "watched_library_dirs", ()) if r}
+        folder_rename_ok, _ = can_rename_project_folder(self.storage, row, watched_roots)
         project_meta: dict[str, Any] = {
-            "project_id": str(row["project_id"]), "title": card.title,
-            "artist": card.artist, "featured_artists": list(card.featured_artists),
+            "project_id": str(row["project_id"]), "title": card.title, "previous_titles": extract_previous_titles(row),
+            "folder_rename_available": folder_rename_ok, "artist": card.artist, "featured_artists": list(card.featured_artists),
             "collaborators": list(card.collaborators), "additional_collaborators": list(card.collaborators),
             "remixer": card.remixer, "user_role": card.user_role, "collaborator_pool": list(card.collaborator_pool),
             "project_type": str(row.get("project_type") or "original"), "status": str(row.get("status") or "spark"),
@@ -140,10 +143,9 @@ class ProjectsApiMixin:
             "als_file": row.get("als_file") or (als_name or None), "iteration": row.get("iteration"), "engine": row.get("engine"),
             "pinned_files": list(row["pinned_files"]), "pinned_mixes": list(card.pinned_mixes), "release": rel_clean,
             "mastering": _sanitize_nested(dict(row["mastering"])), "artwork": _sanitize_nested(dict(row["artwork"])),
-            "history": _sanitize_nested(list(row["history"])),
-            "health_status": str(row.get("health_status") or "unknown"), "dirty_git": bool(row["dirty_git"]),
-            "project_dir_tilde": sanitize_tilde(row["project_dir"]), "song_folder_tilde": sanitize_tilde(row["song_folder"]),
-            "git_dir_tilde": sanitize_tilde(row["git_dir"]) if row.get("git_dir") else None,
+            "history": _sanitize_nested(list(row["history"])), "health_status": str(row.get("health_status") or "unknown"),
+            "dirty_git": bool(row["dirty_git"]), "project_dir_tilde": sanitize_tilde(row["project_dir"]),
+            "song_folder_tilde": sanitize_tilde(row["song_folder"]), "git_dir_tilde": sanitize_tilde(row["git_dir"]) if row.get("git_dir") else None,
             "merged_project_dirs": [sanitize_tilde(p) for p in get_merged_project_dirs(row)],
             "als_paths_map": {fn: sanitize_tilde(p) for fn, p in resolve_als_disk_map(row).items()},
             "active_als_path_tilde": active_als_tilde, "created_at": row.get("created_at"), "updated_at": row.get("updated_at"),
@@ -214,10 +216,13 @@ class ProjectsApiMixin:
         patch = {**extra, **(fields or {})}
         if (row := self.storage.get_project_row(project_id)) is None:
             raise KeyError(f"Project not found: {project_id}")
+        old_title = str(row.get("title") or "").strip()
 
         def _mutate(data: dict[str, Any]) -> None:
             if "title" in patch and patch["title"] is not None and str(patch["title"]).strip():
+                prev_t = str(data.get("title") or old_title).strip()
                 data["title"] = str(patch["title"]).strip()
+                append_previous_title(data, prev_t, data["title"])
             for k in ("artist", "remixer", "bounce_date"):
                 if k in patch:
                     data[k] = _clean_opt_str(patch[k])
@@ -273,6 +278,8 @@ class ProjectsApiMixin:
                 data["mastering"] = mast
 
         ProjectJsonSync.write_project_json(self.storage, project_id, mutator_fn=_mutate)
+        if str(patch.get("title") or "").strip() and str(patch["title"]).strip().lower() != old_title.lower():
+            self.bounce_indexer.index_project_bounces(project_id)
         self.git_queue.schedule(project_id, "metadata update")
         return self.api_get_project_detail(project_id)
 
@@ -313,31 +320,23 @@ class ProjectsApiMixin:
             try:
                 if p.is_file() and ext in AUDIO_EXTENSIONS:
                     if not target_pid:
-                        skipped.append({"path": tilde_p, "reason": "Open a project first to import audio"})
-                        continue
+                        skipped.append({"path": tilde_p, "reason": "Open a project first to import audio"}); continue
                     imported_bounces.append(self.bounce_indexer.import_bounce_apfs(target_pid, str(p)))
                     self.git_queue.schedule(target_pid, f"imported bounce {p.name}")
                 elif p.is_file() and ext in _IMAGE_EXTENSIONS:
                     if not target_pid:
-                        skipped.append({"path": tilde_p, "reason": "Open a project first to set artwork"})
-                        continue
+                        skipped.append({"path": tilde_p, "reason": "Open a project first to set artwork"}); continue
                     self.lookup_service.set_project_artwork(target_pid, str(p))
-                    self.git_queue.schedule(target_pid, "artwork update")
-                    updated_artwork.append(tilde_p)
+                    self.git_queue.schedule(target_pid, "artwork update"); updated_artwork.append(tilde_p)
                 elif (p.is_file() and ext == ".als") or p.is_dir():
-                    if pid := self._track_dropped_project_path(p):
-                        tracked_projects.append(pid)
-                    elif p.is_dir():
-                        self.scanner.scan_roots([str(p)], force=True)
+                    if pid := self._track_dropped_project_path(p): tracked_projects.append(pid)
+                    elif p.is_dir(): self.scanner.scan_roots([str(p)], force=True)
                 else:
                     skipped.append({"path": tilde_p, "reason": "Unsupported file type"})
             except (OSError, ValueError, KeyError, RuntimeError) as exc:
                 logger.warning("Drop handling failed for %s: %s", tilde_p, exc)
                 skipped.append({"path": tilde_p, "reason": sanitize_tilde(str(exc))})
-        return {
-            "imported_bounces": imported_bounces, "updated_artwork": updated_artwork,
-            "tracked_projects": tracked_projects, "skipped": skipped, "projects": self.storage.list_project_cards(),
-        }
+        return {"imported_bounces": imported_bounces, "updated_artwork": updated_artwork, "tracked_projects": tracked_projects, "skipped": skipped, "projects": self.storage.list_project_cards()}
 
     def api_export_demos_preview(self, excluded_statuses: list[str] | None = None) -> list[DemoCandidateDTO]:
         return self.demo_exporter.preview_candidates(excluded_statuses=excluded_statuses)

@@ -7,7 +7,7 @@ import { api, coverUrl, el } from "./api.js";
 import { Bus } from "./bus.js";
 import { helpTip } from "./help_tips.js";
 import { createStoreLinkRow, createTrackReleaseLookupBar, formatLinkLabel } from "./release_lookup_ui.js";
-import { createArtworkUrlRow, createMultiSoundCloudEditor } from "./songstats_and_art_ui.js";
+import { createArtworkUrlRow, createFolderRenameRow, createMultiSoundCloudEditor } from "./songstats_and_art_ui.js";
 import { S } from "./state.js";
 import { toast } from "./toasts.js";
 
@@ -273,6 +273,7 @@ export function renderMetadataTab(container, detail) {
         fieldWrap("Title", titleIn), fieldWrap("Primary Artist", artistIn),
         fieldWrap("Remixer", remixerIn), fieldWrap("Project Type", typeSel),
       ]),
+      createFolderRenameRow(detail, () => titleIn.value.trim() || detail.title),
       fieldWrap("Featured Artists", featEditor.node),
       fieldWrap("Additional Collaborators", collabEditor.node),
     ]),

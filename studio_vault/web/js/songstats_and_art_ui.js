@@ -221,3 +221,54 @@ export function createArtworkUrlRow(projectId) {
   inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); setBtn.click(); } });
   return el("div", { className: "artwork-url-row" }, [inp, setBtn]);
 }
+
+export function createFolderRenameRow(detail, getTitleFn = null) {
+  const folderPath = detail?.song_folder_tilde || detail?.project_dir_tilde || "";
+  const prevTitles = Array.isArray(detail?.previous_titles) ? detail.previous_titles.map((t) => String(t || "").trim()).filter(Boolean) : [];
+  const pathNodes = [el("span", { className: "mono" }, folderPath || "—"), ...prevTitles.map((t) => el("span", { className: "chip" }, `Formerly: ${t}`))];
+  const bar = el("div", { className: "folder-sync-bar" }, [el("div", { className: "folder-sync-path" }, pathNodes)]);
+  if (!detail?.folder_rename_available) return bar;
+
+  const actions = el("div", { className: "folder-sync-actions" });
+  let confirming = false, busy = false;
+  const readTitle = () => {
+    const raw = typeof getTitleFn === "function" ? getTitleFn() : detail.title;
+    return String(raw ?? detail.title ?? "").trim() || String(detail.title || "Untitled").trim();
+  };
+  const drawActions = () => {
+    actions.innerHTML = "";
+    if (!confirming) {
+      actions.appendChild(btn("Rename Folder on Disk", "ghost-btn small-btn", () => { confirming = true; drawActions(); }));
+      return;
+    }
+    const confirmBtn = btn(busy ? "Renaming..." : `Confirm Rename to "${readTitle()}"`, "primary-btn small-btn", async () => {
+      if (busy) return;
+      busy = true; drawActions();
+      try {
+        const res = await api("rename_project_folder", {
+          project_id: detail.project_id,
+          new_title: typeof getTitleFn === "function" ? getTitleFn() : detail.title,
+        });
+        if (Array.isArray(res?.projects)) S.projects = res.projects;
+        if (S.player.projectId === detail.project_id) {
+          S.player.projectId = res?.project_id || detail.project_id;
+          if (res?.detail?.title) S.player.projectTitle = res.detail.title;
+          if (Array.isArray(res?.detail?.bounces)) S.player.bounces = res.detail.bounces;
+          Bus.emit("playback:state", { ...S.player });
+        }
+        toast("Renamed project folder on disk", { kind: "ok" });
+        Bus.emit("project:open", { projectId: res?.project_id || detail.project_id, tab: "metadata" });
+        Bus.emit("filters:changed");
+      } catch (err) {
+        busy = false;
+        toast(err.message || "Folder rename failed", { kind: "error" });
+        drawActions();
+      }
+    }, { disabled: busy });
+    const cancelBtn = btn("Cancel", "ghost-btn small-btn", () => { confirming = false; drawActions(); }, { disabled: busy });
+    actions.append(confirmBtn, cancelBtn);
+  };
+  drawActions();
+  bar.appendChild(actions);
+  return bar;
+}

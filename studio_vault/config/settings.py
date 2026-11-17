@@ -117,6 +117,7 @@ class AppSettings:
     default_view_mode: str = "board"
     base_font_px: int = 16
     theme_preset: str = "high_contrast_dark"
+    alternating_rows: bool = True
     custom_colors: dict[str, str] = field(default_factory=dict)
     status_colors: dict[str, str] = field(default_factory=dict)
 
@@ -197,6 +198,7 @@ class AppSettings:
             ),
             base_font_px=font_px,
             theme_preset=preset,
+            alternating_rows=bool(merged.get("alternating_rows", True)),
             custom_colors=_clean_hex_map(merged.get("custom_colors"), _CUSTOM_COLOR_KEYS),
             status_colors=_clean_hex_map(merged.get("status_colors"), status_keys or None),
         )
@@ -268,4 +270,5 @@ def build_seeded_settings() -> AppSettings:
         pause_on_marker_hotkey=bool(defs.get("pause_on_marker_hotkey", False)),
         base_font_px=int(defs.get("base_font_px", 16)),
         theme_preset=str(defs.get("theme_preset", "high_contrast_dark")),
+        alternating_rows=bool(defs.get("alternating_rows", True)),
     )

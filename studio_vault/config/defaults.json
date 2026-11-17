@@ -1,5 +1,5 @@
 {
-  "version": "0.7.0",
+  "version": "0.7.1",
   "songstats_mcp_url": "https://api.songstats.com/mcp",
   "songstats_oauth_issuer": "https://api.songstats.com",
   "signed_statuses": [
@@ -62,6 +62,7 @@
   "bandcamp_profile_urls": [],
   "base_font_px": 16,
   "theme_preset": "high_contrast_dark",
+  "alternating_rows": true,
   "ableton_skill_dir": "~/.gemini/config/skills/ableton-manager",
   "legacy_demo_config_path": "~/Documents/ableton-project.mgmt/config.json",
   "ableton_app_path": "/Applications/Ableton Live 12 Suite.app",
@@ -184,6 +185,7 @@
     "catalog_api_keys": "Optional credentials (Spotify Client Credentials, Songstats OAuth/API key, Odesli key) stored strictly in macOS Keychain — never written to project.json, SQLite, or Git.",
     "songstats_mcp": "Connects via OAuth 2.1 PKCE to the official Songstats MCP Server (https://api.songstats.com/mcp), storing refresh tokens strictly in macOS Keychain to pull Beatport, Traxsource, Spotify, Apple Music, SoundCloud uploads, ISRCs, labels, release dates, and cover art.",
     "soundcloud_links": "Keep a single primary SoundCloud link or add extra uploads when a record label, premiere channel, and your own or a collaborator's profile all post the track.",
+    "rename_folder": "Safely renames a dedicated single-track folder and its Ableton Project subfolder on disk to match the track Title while preserving Git history, Finder tags, and previous bounce aliases.",
     "combine_duplicates": "Combines sibling Ableton project folders for the same song into one unified track without moving or deleting any .als or sample files on disk."
   },
   "theme_presets": {

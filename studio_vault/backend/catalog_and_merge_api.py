@@ -11,6 +11,7 @@ from studio_vault.core.duplicate_merger import (
     merge_duplicate_projects,
     unmerge_project_dir,
 )
+from studio_vault.core.rename_sync import rename_project_folders_on_disk
 from studio_vault.core.songstats_mcp import SONGSTATS_OAUTH
 from studio_vault.core.store_connectors import test_catalog_credentials
 from studio_vault.platform import open_external_url
@@ -39,6 +40,7 @@ class CatalogAndMergeApiMixin:
     lookup_service: LookupService
     git_queue: GitSyncQueue
     batch_lookup_jobs: BatchLookupJobManager
+    watcher_hub: Any | None
     _notified_jobs: dict[str, None]
 
     def _claim_job_notice(self, job_id: str) -> bool:
@@ -167,5 +169,32 @@ class CatalogAndMergeApiMixin:
         return {
             **res,
             "detail": self.api_get_project_detail(clean_primary),  # type: ignore[attr-defined]
+            "projects": self.storage.list_project_cards(),
+        }
+
+    def api_rename_project_folder(
+        self, project_id: str, new_title: str | None = None
+    ) -> dict[str, Any]:
+        """Safely rename a dedicated single-track folder on disk and migrate SQLite/Git state."""
+        clean_pid = str(project_id or "").strip()
+        res = rename_project_folders_on_disk(
+            self.storage,
+            self.skill_bridge,
+            getattr(self, "watcher_hub", None),
+            self.bounce_indexer,
+            self.git_queue,
+            clean_pid,
+            new_title=new_title,
+        )
+        self._active_project_id = res["project_id"]  # type: ignore[attr-defined]
+        self.push_notice(  # type: ignore[attr-defined]
+            "ok",
+            "Renamed Project Folder",
+            f"Renamed folder to {res['song_folder_tilde']}",
+            project_id=res["project_id"],
+        )
+        return {
+            **res,
+            "detail": self.api_get_project_detail(res["project_id"]),  # type: ignore[attr-defined]
             "projects": self.storage.list_project_cards(),
         }
