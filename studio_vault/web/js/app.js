@@ -15,6 +15,7 @@ import { renderMetadataTab } from "./metadata_editor.js";
 import { closeMixLauncherPopover, openAlsOrMixPicker, renderDrawerPinnedMixes, renderMixesTab } from "./mix_launcher.js";
 import { initPlayer, playProjectBounce, seekRelative, togglePlayPause } from "./player.js";
 import { renderSettingsDrawer } from "./settings_and_logs.js";
+import { promptDrawerFolderRename } from "./songstats_and_art_ui.js";
 import { S } from "./state.js";
 import { applyThemeAndScale, renderAppearanceDrawer } from "./theme.js";
 import { modal, toast } from "./toasts.js";
@@ -56,7 +57,7 @@ function updateFooter() {
 }
 
 function updateTopbarAndHub() {
-  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.7.1"}`;
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "0.7.2"}`;
   const running = Boolean(S.watcher?.running);
   $("watcher-dot")?.classList.toggle("connected", running);
   if ($("watcher-label")) $("watcher-label").textContent = running ? "Watcher Live" : "Watcher Off";
@@ -150,6 +151,7 @@ function renderProjectDrawerContents(detail, { skipFocusedMetadata = false } = {
     statusSel.innerHTML = "";
     for (const st of S.staticDefaults?.status_lifecycle || []) statusSel.appendChild(el("option", { value: st.key, selected: detail.status === st.key }, st.label));
   }
+  if ($("btn-rename-folder")) $("btn-rename-folder").hidden = !(detail.folder_rename_available && detail.folder_mismatch);
   if ($("btn-commit-dirty")) $("btn-commit-dirty").hidden = !detail.dirty_git;
   renderDrawerPinnedMixes($("proj-pinned-mixes"), detail);
   renderLatestChangeBanner(detail);
@@ -293,6 +295,7 @@ function bindShellEvents() {
   $("proj-drawer-status-select")?.addEventListener("change", (ev) => { if (S.activeProjectId) changeProjectStatus(S.activeProjectId, ev.target.value); });
   $("btn-open-ableton")?.addEventListener("click", (ev) => { if (S.activeProjectId) openAlsOrMixPicker(ev, { projectId: S.activeProjectId, pinnedMixes: S.activeDetail?.pinned_mixes || S.activeDetail?.card?.pinned_mixes || [], activeAls: S.activeDetail?.als_file || "" }); });
   $("btn-reveal-finder")?.addEventListener("click", () => { const t = S.activeDetail?.song_folder_tilde || S.activeDetail?.project_dir_tilde; if (t) api("reveal_in_finder", { target_path: t }).catch((e) => toast(e.message, { kind: "error" })); });
+  $("btn-rename-folder")?.addEventListener("click", () => S.activeDetail && promptDrawerFolderRename(S.activeDetail));
   $("btn-commit-dirty")?.addEventListener("click", async () => {
     if (!S.activeProjectId) return;
     try {

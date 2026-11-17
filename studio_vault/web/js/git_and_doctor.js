@@ -197,4 +197,71 @@ export function renderGitTab(container, detail) {
   runDiff();
 }
 
-export { renderMixesTab } from "./mix_launcher.js";
+function renderDoctorBody(host, health) {
+  host.innerHTML = "";
+  const st = health?.status || "unknown";
+  const samples = health?.samples || {};
+  const plugins = health?.plugins || {};
+  const missingSamples = samples.missing_list || [];
+  const extSamples = samples.external_list || [];
+  const missingPlugins = plugins.missing_list || [];
+  const installedPlugins = plugins.installed_list || [];
+  const fmtPlugin = (p) => (typeof p === "string" ? p : `${p?.name || JSON.stringify(p)} [${p?.format || "Plugin"}]`);
+
+  const pills = [el("span", { className: `chip health-${st}` }, `Health: ${st.toUpperCase()}`)];
+  if (health?.als_file) pills.push(el("span", { className: "chip mono" }, health.als_file));
+  pills.push(
+    samples.total !== undefined
+      ? el("span", { className: "muted-meta mono" }, `Samples: ${samples.local_collected || 0}/${samples.total} local | ${samples.external_uncollected || 0} external | ${samples.missing || 0} missing`)
+      : el("span", { className: "muted-meta" }, "Run a scan to inspect audio samples & AU/VST3 plugins.")
+  );
+  if (plugins.total !== undefined) {
+    pills.push(el("span", { className: "chip mono" }, `Plugins: ${plugins.installed || 0}/${plugins.total} installed`));
+  }
+
+  host.appendChild(el("div", { className: "card-subtle form-stack" }, [
+    el("div", { className: "pill-row" }, pills),
+    missingSamples.length ? el("div", {}, [
+      el("strong", { className: "text-danger" }, `Missing Samples (${missingSamples.length})`),
+      el("ul", { className: "compact-list mono" }, missingSamples.map((s) => el("li", {}, `${s.name} -> ${s.expected_path}`))),
+    ]) : null,
+    extSamples.length ? el("div", {}, [
+      el("strong", { className: "text-warn" }, `Uncollected External Samples (${extSamples.length})`),
+      el("ul", { className: "compact-list mono" }, extSamples.slice(0, 12).map((s) => el("li", {}, `${s.name} (${s.external_path})`))),
+    ]) : null,
+    missingPlugins.length ? el("div", {}, [
+      el("strong", { className: "text-danger" }, `Uninstalled AU/VST3 Plugins (${missingPlugins.length})`),
+      el("ul", { className: "compact-list mono" }, missingPlugins.map((p) => {
+        if (typeof p === "string") return el("li", {}, p);
+        const alt = Array.isArray(p.alt_formats) && p.alt_formats.length ? ` — installed as ${p.alt_formats.join(", ")}` : "";
+        return el("li", {}, `${p.name} [${p.format || "Plugin"}]${alt}`);
+      })),
+    ]) : null,
+    installedPlugins.length ? el("details", {}, [
+      el("summary", { className: "muted-meta", style: { cursor: "pointer" } }, `Installed & Verified Plugins (${installedPlugins.length})`),
+      el("div", { className: "pill-row", style: { marginTop: "6px" } }, installedPlugins.map((p) => el("span", { className: "chip mono" }, fmtPlugin(p)))),
+    ]) : null,
+  ]));
+}
+
+export function renderDoctorSection(projectId, detail) {
+  const doctorHost = el("div", {});
+  renderDoctorBody(doctorHost, detail?.health);
+  const scanBtn = el("button", {
+    type: "button", className: "ghost-btn small-btn",
+    onClick: async () => {
+      scanBtn.disabled = true; scanBtn.textContent = "Scanning .als...";
+      try {
+        const rep = await api("doctor_check", { project_id: projectId });
+        renderDoctorBody(doctorHost, rep);
+        toast(`Health scan: ${(rep.status || "healthy").toUpperCase()}`, { kind: "ok" });
+        Bus.emit("project:refresh", { projectId });
+      } catch (err) { toast(err.message, { kind: "error" }); }
+      finally { scanBtn.disabled = false; scanBtn.textContent = "Run Health Scan"; }
+    },
+  }, "Run Health Scan");
+  return el("section", { className: "panel-section" }, [
+    el("div", { className: "section-header" }, [el("h3", {}, "Project Health (Doctor)"), scanBtn]),
+    doctorHost,
+  ]);
+}

@@ -6,11 +6,13 @@ import gzip
 import logging
 import os
 import xml.etree.ElementTree as ET
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 from studio_vault.config.paths import sanitize_tilde
+from studio_vault.core.plugin_registry import check_als_samples_and_plugins
 from studio_vault.core.release_and_mixes import resolve_als_disk_map
 from studio_vault.core.skill_bridge import SkillBridge
 
@@ -39,60 +41,6 @@ def _sanitize_doctor_report(report: dict[str, Any]) -> dict[str, Any]:
     samples["external_list"] = external_list
     clean["samples"] = samples
     return clean
-
-
-def _fallback_check_dependencies(als_path: Path, project_dir: Path) -> dict[str, Any]:
-    """Pure-Python fallback .als SampleRef inspector when skill dir is absent."""
-    with gzip.open(als_path, "rb") as handle:
-        root = ET.parse(handle).getroot()
-    seen: set[str] = set()
-    local_count = 0
-    external_list: list[dict[str, str]] = []
-    missing_list: list[dict[str, str]] = []
-
-    for s_elem in root.findall(".//SampleRef"):
-        fref = s_elem.find("./FileRef")
-        if fref is None:
-            continue
-        rel_el = fref.find("./RelativePath")
-        abs_el = fref.find("./Path")
-        name_el = fref.find("./Name")
-        rel_v = rel_el.attrib.get("Value", "").strip() if rel_el is not None else ""
-        abs_v = abs_el.attrib.get("Value", "").strip() if abs_el is not None else ""
-        name_v = name_el.attrib.get("Value", "").strip() if name_el is not None else ""
-        disp = name_v or os.path.basename(rel_v or abs_v)
-        if not disp or disp in seen:
-            continue
-        seen.add(disp)
-        cand_local = (project_dir / rel_v).resolve() if rel_v else None
-        if cand_local and cand_local.is_file():
-            local_count += 1
-        elif abs_v and os.path.isfile(abs_v):
-            try:
-                inside = os.path.commonpath([str(project_dir), os.path.abspath(abs_v)]) == str(project_dir)
-            except ValueError:
-                inside = False
-            if inside:
-                local_count += 1
-            else:
-                external_list.append({"name": disp, "external_path": sanitize_tilde(abs_v)})
-        else:
-            missing_list.append({"name": disp, "expected_path": sanitize_tilde(abs_v or rel_v or disp)})
-
-    status = "critical" if missing_list else ("warning" if external_list else "healthy")
-    return {
-        "als_file": als_path.name,
-        "status": status,
-        "samples": {
-            "total": len(seen),
-            "local_collected": local_count,
-            "external_uncollected": len(external_list),
-            "missing": len(missing_list),
-            "missing_list": missing_list,
-            "external_list": external_list,
-        },
-        "plugins": {"total": 0, "installed": 0, "missing": 0, "installed_list": [], "missing_list": []},
-    }
 
 
 class DoctorService:
@@ -127,12 +75,14 @@ class DoctorService:
         doc_mod = self._skill_bridge.get_lib("als_doctor")
         try:
             if doc_mod is not None:
-                raw_report = doc_mod.check_project_dependencies(str(target_als), str(als_root))
+                raw_report = dict(doc_mod.check_project_dependencies(str(target_als), str(als_root)))
+                raw_report["schema_version"] = 2 if int(raw_report.get("schema_version") or 0) >= 2 else 1
             else:
-                raw_report = _fallback_check_dependencies(target_als, als_root)
-        except (OSError, gzip.BadGzipFile, ET.ParseError, ValueError) as exc:
-            logger.warning("Doctor scan failed on %s: %s", sanitize_tilde(target_als), exc)
-            raise ValueError(f"Unable to parse .als file {target_als.name}: {exc}") from exc
+                raw_report = check_als_samples_and_plugins(target_als, als_root)
+        except (OSError, gzip.BadGzipFile, EOFError, zlib.error, ET.ParseError, ValueError) as exc:
+            err_txt = sanitize_tilde(str(exc))
+            logger.warning("Doctor scan failed on %s: %s", sanitize_tilde(target_als), err_txt)
+            raise ValueError(f"Unable to parse .als file {target_als.name}: {err_txt}") from exc
 
         report = _sanitize_doctor_report(raw_report)
         report["project_id"] = project_id
@@ -142,13 +92,23 @@ class DoctorService:
         return report
 
     def get_cached_health(self, project_id: str) -> dict[str, Any]:
-        """Return cached SQLite health payload without re-parsing .als XML."""
+        """Return cached SQLite health payload, auto-healing stale pre-v2 critical plugin caches."""
         row = self._storage.get_project_row(project_id)
         if row is None:
             raise KeyError(f"Project not found: {project_id}")
         cached = dict(row.get("health") or {})
         cached.setdefault("status", row.get("health_status") or "unknown")
         cached["project_id"] = project_id
+        try:
+            schema_ver = int(cached.get("schema_version") or 0)
+        except (TypeError, ValueError):
+            schema_ver = 0
+        plug_info = cached.get("plugins") if isinstance(cached.get("plugins"), dict) else {}
+        if cached.get("status") == "critical" and schema_ver < 2 and bool(plug_info.get("missing_list")):
+            try:
+                return self.check_project(project_id)
+            except (FileNotFoundError, ValueError, KeyError, OSError) as exc:
+                logger.debug("Skipping stale doctor re-scan for %s: %s", project_id, exc)
         return _sanitize_doctor_report(cached) if "samples" in cached else cached
 
     run_check = check_project

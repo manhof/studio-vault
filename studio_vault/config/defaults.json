@@ -1,5 +1,5 @@
 {
-  "version": "0.7.1",
+  "version": "0.7.2",
   "songstats_mcp_url": "https://api.songstats.com/mcp",
   "songstats_oauth_issuer": "https://api.songstats.com",
   "signed_statuses": [
@@ -66,6 +66,12 @@
   "ableton_skill_dir": "~/.gemini/config/skills/ableton-manager",
   "legacy_demo_config_path": "~/Documents/ableton-project.mgmt/config.json",
   "ableton_app_path": "/Applications/Ableton Live 12 Suite.app",
+  "ableton_plugin_db_dir": "~/Library/Application Support/Ableton/Live Database",
+  "doctor_plugin_dirs": {
+    "AU": ["/Library/Audio/Plug-Ins/Components", "~/Library/Audio/Plug-Ins/Components", "/System/Library/Components"],
+    "VST3": ["/Library/Audio/Plug-Ins/VST3", "~/Library/Audio/Plug-Ins/VST3"],
+    "VST": ["/Library/Audio/Plug-Ins/VST", "~/Library/Audio/Plug-Ins/VST"]
+  },
   "git_note_debounce_sec": 15.0,
   "watcher_debounce_sec": 2.5,
   "scaffold_debounce_sec": 5.0,

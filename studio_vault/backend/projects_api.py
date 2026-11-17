@@ -15,7 +15,7 @@ from studio_vault.core.bounce_indexer import AUDIO_EXTENSIONS
 from studio_vault.core.credit_normalizer import repair_library_credits, resolve_project_als_path
 from studio_vault.core.duplicate_merger import find_duplicate_project_groups
 from studio_vault.core.release_and_mixes import clean_library_release_dates, clear_project_date_field, discover_project_als_files, get_merged_project_dirs, is_signed_status, resolve_als_disk_map, sanitize_release_date_for_status
-from studio_vault.core.rename_sync import append_previous_title, can_rename_project_folder, extract_previous_titles
+from studio_vault.core.rename_sync import append_previous_title, can_rename_project_folder, extract_previous_titles, has_folder_title_mismatch, reconcile_als_versions_and_title
 from studio_vault.core.store_connectors import extract_soundcloud_links, normalize_links_dict, normalize_soundcloud_links
 from studio_vault.platform import open_in_ableton_live
 from studio_vault.storage.json_sync import ProjectJsonSync
@@ -134,7 +134,7 @@ class ProjectsApiMixin:
         folder_rename_ok, _ = can_rename_project_folder(self.storage, row, watched_roots)
         project_meta: dict[str, Any] = {
             "project_id": str(row["project_id"]), "title": card.title, "previous_titles": extract_previous_titles(row),
-            "folder_rename_available": folder_rename_ok, "artist": card.artist, "featured_artists": list(card.featured_artists),
+            "folder_rename_available": folder_rename_ok, "folder_mismatch": bool(folder_rename_ok and has_folder_title_mismatch(row)), "artist": card.artist, "featured_artists": list(card.featured_artists),
             "collaborators": list(card.collaborators), "additional_collaborators": list(card.collaborators),
             "remixer": card.remixer, "user_role": card.user_role, "collaborator_pool": list(card.collaborator_pool),
             "project_type": str(row.get("project_type") or "original"), "status": str(row.get("status") or "spark"),
@@ -276,6 +276,7 @@ class ProjectsApiMixin:
                     if mk in patch["mastering"]:
                         mast[mk] = patch["mastering"][mk]
                 data["mastering"] = mast
+            reconcile_als_versions_and_title(Path(str(row["project_dir"])), data)
 
         ProjectJsonSync.write_project_json(self.storage, project_id, mutator_fn=_mutate)
         if str(patch.get("title") or "").strip() and str(patch["title"]).strip().lower() != old_title.lower():

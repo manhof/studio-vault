@@ -60,6 +60,16 @@ def _clean_folder_title(folder_name: str) -> str:
     base = _DATE_TAG_RE.sub(" ", re.sub(r"\[[^\]]*\]", " ", re.sub(r"\s+Project$", "", str(folder_name or "").strip(), flags=re.IGNORECASE).strip()))
     return clean_als_title(re.sub(r"\s*[-–—_]+\s*$", "", base).strip())
 
+def has_folder_title_mismatch(row_or_data: Mapping[str, Any]) -> bool:
+    """Return True when the song or Ableton project folder name differs from the track title."""
+    if not row_or_data or not (tk := norm_title_key(str(row_or_data.get("title") or "").strip())):
+        return False
+    proj_dir = str(row_or_data.get("project_dir") or "").strip()
+    song_folder = str(row_or_data.get("song_folder") or proj_dir).strip()
+    sf_key = norm_title_key(_clean_folder_title(Path(song_folder).name))
+    pd_key = norm_title_key(_clean_folder_title(Path(proj_dir).name))
+    return bool((sf_key and sf_key != tk) or (pd_key and pd_key != tk))
+
 def _dedup_titles(raw_prev: Any, exclude_title: Any = None) -> list[str]:
     if not isinstance(raw_prev, (list, tuple)):
         return []
@@ -95,7 +105,7 @@ def is_dedicated_song_folder(storage: Any, song_folder: Path, proj_dir: Path, wa
         sf, pd, roots = song_folder.resolve(), proj_dir.resolve(), {expand_path(r) for r in watched_roots if r}
         if sf in roots or str(sf) in ("/", str(Path.home()), str(Path.home().resolve())) or not sf.is_dir():
             return False
-        if any((rp := r.get("project_dir")) and expand_path(str(rp)) != pd and expand_path(str(r.get("song_folder") or rp)) == sf for r in storage.list_raw_project_rows()):
+        if any((rp := r.get("project_dir")) and (rpd := expand_path(str(rp))) != pd and rpd.is_dir() and expand_path(str(r.get("song_folder") or rp)) == sf for r in storage.list_raw_project_rows()):
             return False
         for c in (p for p in sf.iterdir() if p.is_dir() and p.resolve() != pd and p.name.lower() not in _SONG_ALLOWED):
             for _, dirs, files in os.walk(c):
@@ -140,12 +150,15 @@ def _plan_als_state(proj_dir: Path, data: Mapping[str, Any], prefer_als: str | N
     heads.sort(key=lambda it: (-1 if (active and active in it["all_names"]) else (1 if _is_alt_mix_cut(it["filename"], title) else 0), -it["mtime_ns"], it["filename"].lower()))
     superseded_fn: str | None = None
     if heads and not locked:
-        idx, prim, tk = 0, heads[0], norm_title_key(title)
+        idx, prim, tk, p_idx = 0, heads[0], norm_title_key(title), None
+        tk_cands = [(c["mtime_ns"], i) for i, c in enumerate(heads) if not _is_alt_mix_cut(c["filename"], title) and norm_title_key(c["filename"]) == tk] if tk else []
         if p_name := (str(prefer_als).strip() if prefer_als else ""):
             p_base = Path(p_name).name
-            idx = next((i for i, c in enumerate(heads) if (c["filename"] == p_name or p_name in c["all_names"] or Path(c["filename"]).name == p_base) and not _is_alt_mix_cut(c["filename"], title)), 0)
-        if idx == 0 and tk and norm_title_key(prim["filename"]) != tk and (cands := [(c["mtime_ns"], i) for i, c in enumerate(heads[1:], 1) if not _is_alt_mix_cut(c["filename"], title) and norm_title_key(c["filename"]) == tk]):
-            idx = max(cands)[1]
+            p_idx = next((i for i, c in enumerate(heads) if (c["filename"] == p_name or p_name in c["all_names"] or Path(c["filename"]).name == p_base) and not _is_alt_mix_cut(c["filename"], title)), None)
+        if p_idx is not None:
+            idx = max(tk_cands)[1] if (tk_cands and norm_title_key(heads[p_idx]["filename"]) != tk and heads[p_idx]["mtime_ns"] <= max(tk_cands)[0]) else p_idx
+        elif tk_cands and norm_title_key(prim["filename"]) != tk:
+            idx = max(tk_cands)[1]
         if idx > 0:
             heads.insert(0, heads.pop(idx))
             superseded_fn = None if _is_alt_mix_cut(prim["filename"], title) else prim["filename"]
@@ -282,6 +295,7 @@ def rename_project_folders_on_disk(storage: Any, skill_bridge: Any, watcher_hub:
     data["title"], data["updated_at"], data["vault_uid"] = title_clean, utc_now_iso(), str(data.get("vault_uid") or "").strip() or uuid.uuid4().hex[:16]
     for alias in old_aliases:
         append_previous_title(data, alias, title_clean)
+    reconcile_als_versions_and_title(new_proj, data, single_track_folder=(song_folder != proj_dir), song_folder=new_song)
     write_json_atomic(meta_file, data)
     if new_git_dir:
         _git_commit_if_dirty(Path(new_git_dir), f"rename({title_clean}): Renamed project folder")
@@ -290,6 +304,17 @@ def rename_project_folders_on_disk(storage: Any, skill_bridge: Any, watcher_hub:
     new_pid = ProjectJsonSync.ingest_project_json(storage, str(new_song), str(new_proj), new_git_dir, force=True)
     with storage.transaction():
         _migrate_and_prune_sqlite(storage, project_id, new_pid, move_notes=True)
+        for r in storage.list_raw_project_rows():
+            r_pid = str(r.get("project_id") or "")
+            if not r_pid or r_pid in (project_id, new_pid):
+                continue
+            r_pd_raw, r_sf_raw = str(r.get("project_dir") or "").strip(), str(r.get("song_folder") or r.get("project_dir") or "").strip()
+            r_pd = expand_path(r_pd_raw) if r_pd_raw else None
+            r_sf = expand_path(r_sf_raw) if r_sf_raw else None
+            same_old_sf = (r_sf is not None and r_sf == song_folder) or bool(r_sf_raw and Path(r_sf_raw) == song_folder)
+            gone_inside = r_pd is not None and (r_pd == song_folder or r_pd.is_relative_to(song_folder)) and not r_pd.exists()
+            if same_old_sf or gone_inside:
+                _migrate_and_prune_sqlite(storage, r_pid, new_pid, move_notes=True)
     if bounce_indexer is not None:
         bounce_indexer.index_project_bounces(new_pid)
     if watcher_hub is not None:

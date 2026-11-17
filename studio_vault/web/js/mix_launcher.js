@@ -6,6 +6,7 @@
 import { api, el, fmtBytes, fmtTime } from "./api.js";
 import { Bus } from "./bus.js";
 import { openCombineDuplicatesModal } from "./duplicate_merge_ui.js";
+import { renderDoctorSection } from "./git_and_doctor.js";
 import { helpTip } from "./help_tips.js";
 import { playProjectBounce, promptImportBounce } from "./player.js";
 import { S } from "./state.js";
@@ -131,36 +132,6 @@ export function renderDrawerPinnedMixes(host, detail) {
   );
 }
 
-function renderDoctorBody(host, health) {
-  host.innerHTML = "";
-  const st = health?.status || "unknown";
-  const samples = health?.samples || {};
-  const missingSamples = samples.missing_list || [];
-  const extSamples = samples.external_list || [];
-  const missingPlugins = health?.plugins?.missing_list || [];
-
-  host.appendChild(el("div", { className: "card-subtle form-stack" }, [
-    el("div", { className: "pill-row" }, [
-      el("span", { className: `chip health-${st}` }, `Health: ${st.toUpperCase()}`),
-      samples.total !== undefined
-        ? el("span", { className: "muted-meta mono" }, `Samples: ${samples.local_collected || 0}/${samples.total} local | ${samples.external_uncollected || 0} external | ${samples.missing || 0} missing`)
-        : el("span", { className: "muted-meta" }, "Run a scan to inspect audio samples & AU/VST3 plugins."),
-    ]),
-    missingSamples.length ? el("div", {}, [
-      el("strong", { className: "text-danger" }, `Missing Samples (${missingSamples.length})`),
-      el("ul", { className: "compact-list mono" }, missingSamples.map((s) => el("li", {}, `${s.name} -> ${s.expected_path}`))),
-    ]) : null,
-    extSamples.length ? el("div", {}, [
-      el("strong", { className: "text-warn" }, `Uncollected External Samples (${extSamples.length})`),
-      el("ul", { className: "compact-list mono" }, extSamples.slice(0, 12).map((s) => el("li", {}, `${s.name} (${s.external_path})`))),
-    ]) : null,
-    missingPlugins.length ? el("div", {}, [
-      el("strong", { className: "text-danger" }, `Uninstalled AU/VST3 Plugins (${missingPlugins.length})`),
-      el("ul", { className: "compact-list mono" }, missingPlugins.map((p) => el("li", {}, typeof p === "string" ? p : p.name || JSON.stringify(p)))),
-    ]) : null,
-  ]));
-}
-
 export function renderMixesTab(container, detail) {
   if (!container || !detail) return;
   container.innerHTML = "";
@@ -278,22 +249,6 @@ export function renderMixesTab(container, detail) {
     ]))
     : [el("p", { className: "empty-hint" }, "No bounces indexed in Masters/, Demos/, or External folders.")];
 
-  const doctorHost = el("div", {});
-  renderDoctorBody(doctorHost, detail.health);
-  const scanBtn = el("button", {
-    type: "button", className: "ghost-btn small-btn",
-    onClick: async () => {
-      scanBtn.disabled = true; scanBtn.textContent = "Scanning .als...";
-      try {
-        const rep = await api("doctor_check", { project_id: projectId });
-        renderDoctorBody(doctorHost, rep);
-        toast(`Health scan: ${(rep.status || "healthy").toUpperCase()}`, { kind: "ok" });
-        Bus.emit("project:refresh", { projectId });
-      } catch (err) { toast(err.message, { kind: "error" }); }
-      finally { scanBtn.disabled = false; scanBtn.textContent = "Run Health Scan"; }
-    },
-  }, "Run Health Scan");
-
   container.appendChild(el("div", { className: "drawer-stack" }, [
     el("section", { className: "panel-section" }, alsChildren),
     el("section", { className: "panel-section" }, [
@@ -303,6 +258,6 @@ export function renderMixesTab(container, detail) {
       ]),
       el("div", { className: "checklist-list" }, bounceRows),
     ]),
-    el("section", { className: "panel-section" }, [el("div", { className: "section-header" }, [el("h3", {}, "Project Health (Doctor)"), scanBtn]), doctorHost]),
+    renderDoctorSection(projectId, detail),
   ]));
 }

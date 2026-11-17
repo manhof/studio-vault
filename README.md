@@ -1,6 +1,6 @@
-# Studio Vault (`v0.7.1`)
+# Studio Vault (`v0.7.2`)
 
-**Version**: `0.7.1`  
+**Version**: `0.7.2`  
 **Bundle Identifier**: `com.studiovault.app`  
 **Platform**: macOS 13+ (Apple Silicon & Intel, Cocoa `WKWebView` + SQLite WAL + Vanilla ES Modules)
 
@@ -9,6 +9,8 @@
 ---
 
 ## Key Capabilities
+
+- **Deep Plugin Health Scanner & Drawer Header Folder Rename (`v0.7.2`)**: Recursively inspects macOS AU (`.component` `Info.plist` FourCC `AudioComponents`), VST3 (`moduleinfo.json` 32-hex CIDs), VST, and read-only `Live-plugins-*.db` catalogs without slow `auval`; scans plugins across arbitrarily nested Ableton Racks; auto-refreshes stale pre-`v0.7.2` critical plugin caches; renders `Name [FORMAT]`, cross-format availability hints, and collapsible installed plugin chips (`git_and_doctor.js`); and surfaces a 1-click **`Rename Folder…`** button in the Drawer Header whenever a dedicated song folder differs from its `Title`.
 
 - **Safe Folder & Title Rename Sync, `.als` `Vxx`/Lock, External Bounce Watch & Zebra Shading (`v0.7.1`)**: Automatically promotes highest `-Vxx` iterations and title-matching Main Mix `.als` files while locking manual selections (`active_als_locked`); migrates Finder-renamed folders (`artwork_thumbs`/`git_commits_cache`) and prunes deleted rows on scan; supports 1-click **Rename Folder on Disk** (`rename_project_folder`, guarded against shared EP/library roots) with Git/note/bounce preservation; matches `(Formerly ...)` and `previous_titles` external bounces via live `kqueue` watches; and adds toggleable **Alternating Row & Card Shading** (`alternating_rows`).
 
@@ -125,3 +127,4 @@ NOTARY_PROFILE="<KEYCHAIN_NOTARY_PROFILE>" \
 - Topbar batch pull, live lookup progress, duplicate combining & catalog fixes archive (`v0.6.0`): [docs/plans/archive/07_topbar_live_lookup_and_duplicate_merge.md](./docs/plans/archive/07_topbar_live_lookup_and_duplicate_merge.md)
 - Songstats MCP OAuth, multi-SoundCloud, bootleg isolation & cover repair archive (`v0.7.0`): [docs/plans/archive/08_songstats_mcp_multi_sc_and_cover_repair.md](./docs/plans/archive/08_songstats_mcp_multi_sc_and_cover_repair.md)
 - Title/folder rename sync, `.als` `Vxx`/lock, external bounce watch & zebra shading archive (`v0.7.1`): [docs/plans/archive/09_rename_sync_and_zebra_shading.md](./docs/plans/archive/09_rename_sync_and_zebra_shading.md)
+- Deep AU/VST3/VST plugin health scanner & Drawer Header folder rename shortcut (`v0.7.2`): [docs/plans/archive/10_doctor_plugins_and_folder_rename_ux.md](./docs/plans/archive/10_doctor_plugins_and_folder_rename_ux.md)

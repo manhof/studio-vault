@@ -6,7 +6,7 @@ import { api, el } from "./api.js";
 import { Bus } from "./bus.js";
 import { helpTip } from "./help_tips.js";
 import { S } from "./state.js";
-import { toast } from "./toasts.js";
+import { modal, toast } from "./toasts.js";
 
 const PENDING_STATES = new Set(["pending", "waiting", "running", "in_progress", "authorizing"]);
 const RESERVED_SC_PATHS = new Set(["search", "discover", "stream", "you", "charts", "stations", "pages"]);
@@ -222,10 +222,53 @@ export function createArtworkUrlRow(projectId) {
   return el("div", { className: "artwork-url-row" }, [inp, setBtn]);
 }
 
+async function _executeFolderRename(projectId, newTitle) {
+  try {
+    const res = await api("rename_project_folder", { project_id: projectId, new_title: newTitle });
+    const nextId = res?.project_id || projectId;
+    if (Array.isArray(res?.projects)) S.projects = res.projects;
+    if (S.player.projectId === projectId) {
+      S.player.projectId = nextId;
+      if (res?.detail?.title) S.player.projectTitle = res.detail.title;
+      if (Array.isArray(res?.detail?.bounces)) S.player.bounces = res.detail.bounces;
+      Bus.emit("playback:state", { ...S.player });
+    }
+    toast("Renamed project folder on disk", { kind: "ok" });
+    Bus.emit("project:open", { projectId: nextId, tab: S.activeProjectTab || "metadata" });
+    Bus.emit("filters:changed");
+    return true;
+  } catch (err) {
+    toast(err.message || "Folder rename failed", { kind: "error" });
+    return false;
+  }
+}
+
+export async function promptDrawerFolderRename(detail) {
+  if (!detail?.project_id) return;
+  const curFolder = detail.song_folder_tilde || detail.project_dir_tilde || "—";
+  const targetTitle = String(detail.title || "Untitled").trim() || "Untitled";
+  const ok = await modal({
+    title: "Rename Project Folder on Disk?",
+    body: el("div", { className: "form-stack" }, [
+      el("p", { className: "modal-copy" }, "Move the dedicated song and .als project folders on disk to match the current title while preserving Git history, bounces, and notes."),
+      el("div", { className: "muted-meta" }, "Current folder:"),
+      el("div", { className: "mono" }, curFolder),
+      el("div", { className: "muted-meta" }, "Target title:"),
+      el("div", { className: "mono" }, targetTitle),
+    ]),
+    buttons: [{ label: "Cancel", value: false }, { label: `Rename to "${targetTitle}"`, value: true, primary: true }],
+  });
+  if (ok) await _executeFolderRename(detail.project_id, detail.title);
+}
+
 export function createFolderRenameRow(detail, getTitleFn = null) {
   const folderPath = detail?.song_folder_tilde || detail?.project_dir_tilde || "";
   const prevTitles = Array.isArray(detail?.previous_titles) ? detail.previous_titles.map((t) => String(t || "").trim()).filter(Boolean) : [];
-  const pathNodes = [el("span", { className: "mono" }, folderPath || "—"), ...prevTitles.map((t) => el("span", { className: "chip" }, `Formerly: ${t}`))];
+  const pathNodes = [
+    el("span", { className: "mono" }, folderPath || "—"),
+    detail?.folder_mismatch ? el("span", { className: "chip chip-warn" }, "Folder differs from Title") : null,
+    ...prevTitles.map((t) => el("span", { className: "chip" }, `Formerly: ${t}`)),
+  ];
   const bar = el("div", { className: "folder-sync-bar" }, [el("div", { className: "folder-sync-path" }, pathNodes)]);
   if (!detail?.folder_rename_available) return bar;
 
@@ -244,24 +287,9 @@ export function createFolderRenameRow(detail, getTitleFn = null) {
     const confirmBtn = btn(busy ? "Renaming..." : `Confirm Rename to "${readTitle()}"`, "primary-btn small-btn", async () => {
       if (busy) return;
       busy = true; drawActions();
-      try {
-        const res = await api("rename_project_folder", {
-          project_id: detail.project_id,
-          new_title: typeof getTitleFn === "function" ? getTitleFn() : detail.title,
-        });
-        if (Array.isArray(res?.projects)) S.projects = res.projects;
-        if (S.player.projectId === detail.project_id) {
-          S.player.projectId = res?.project_id || detail.project_id;
-          if (res?.detail?.title) S.player.projectTitle = res.detail.title;
-          if (Array.isArray(res?.detail?.bounces)) S.player.bounces = res.detail.bounces;
-          Bus.emit("playback:state", { ...S.player });
-        }
-        toast("Renamed project folder on disk", { kind: "ok" });
-        Bus.emit("project:open", { projectId: res?.project_id || detail.project_id, tab: "metadata" });
-        Bus.emit("filters:changed");
-      } catch (err) {
+      const nextTitle = typeof getTitleFn === "function" ? getTitleFn() : detail.title;
+      if (!(await _executeFolderRename(detail.project_id, nextTitle))) {
         busy = false;
-        toast(err.message || "Folder rename failed", { kind: "error" });
         drawActions();
       }
     }, { disabled: busy });

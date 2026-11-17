@@ -26,6 +26,10 @@ _IMPORT_STMT_RE = re.compile(
     r"""import\s+(?:(?P<clause>[\s\S]*?)\s+from\s+)?["'](?P<spec>[^"']+)["']""",
     re.MULTILINE,
 )
+_REEXPORT_FROM_RE = re.compile(
+    r"""export\s+(?P<clause>\*|\{[\s\S]*?\})\s+from\s+["'](?P<spec>[^"']+)["']""",
+    re.MULTILINE,
+)
 _EXPORT_DECL_RE = re.compile(
     r"""export\s+(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][A-Za-z0-9_$]*)"""
 )
@@ -81,21 +85,24 @@ def _collect_exports(js_path: Path) -> set[str]:
     return exported
 
 
+def _parse_named_clause(clause: str) -> list[str]:
+    named: list[str] = []
+    if "{" in clause and "}" in clause:
+        brace_body = clause.split("{", 1)[1].split("}", 1)[0]
+        for item in brace_body.split(","):
+            if tok := item.strip():
+                named.append(tok.split(" as ", 1)[0].strip())
+    return named
+
+
 def _collect_imports(js_path: Path) -> list[tuple[list[str], str]]:
     clean = _strip_js_comments(js_path.read_text(encoding="utf-8"))
     results: list[tuple[list[str], str]] = []
-    for match in _IMPORT_STMT_RE.finditer(clean):
-        clause = (match.group("clause") or "").strip()
-        spec = match.group("spec").strip()
-        named: list[str] = []
-        if "{" in clause and "}" in clause:
-            brace_body = clause.split("{", 1)[1].split("}", 1)[0]
-            for item in brace_body.split(","):
-                tok = item.strip()
-                if tok:
-                    orig = tok.split(" as ", 1)[0].strip()
-                    named.append(orig)
-        results.append((named, spec))
+    for pattern in (_IMPORT_STMT_RE, _REEXPORT_FROM_RE):
+        for match in pattern.finditer(clean):
+            clause = (match.group("clause") or "").strip()
+            spec = match.group("spec").strip()
+            results.append((_parse_named_clause(clause), spec))
     return results
 
 
@@ -204,6 +211,12 @@ def test_css_dark_studio_tokens_and_half_screen_overflow_rules() -> None:
 
     help_css = (CSS_DIR / "help_and_lookup.css").read_text(encoding="utf-8")
     assert help_css.index(".batch-track-row:nth-child(even)") < help_css.index(".batch-track-row:hover")
+
+    index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+    assert 'id="btn-rename-folder"' in index_html
+    assert 'version: "0.7.2"' in (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert "promptDrawerFolderRename" in (JS_DIR / "app.js").read_text(encoding="utf-8")
+    assert "renderDoctorSection" in (JS_DIR / "mix_launcher.js").read_text(encoding="utf-8")
 
 
 def _iter_repo_checked_files() -> list[Path]:
