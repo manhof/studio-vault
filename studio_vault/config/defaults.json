@@ -216,7 +216,7 @@
     "smart_link": "One simple shareable web link (like Hypeddit, Feature.fm, or Songlink) that sends fans to Spotify, Apple Music, or SoundCloud from a single button.",
     "isrc": "A unique 12-character ID code given by your distributor or label to this specific song recording so streaming services know which track earned royalties.",
     "upc": "The 12-to-13-digit barcode number for the full single, EP, or album release that this song is part of.",
-    "catalog_number": "The record label's own release number for the catalog (for example, QRK012 or RTR006).",
+    "catalog_number": "The record label's own release number for the catalog (for example, CAT001 or LBL042).",
     "musical_scale": "The musical key and scale of the song (for example, A Minor). Studio Vault automatically figures out the matching DJ Camelot wheel code (like 8A) for harmonic mixing.",
     "bounce_date": "The date you exported an internal mix or studio demo, kept separate from the public store release date.",
     "mastering_section": "Keep track of who mastered the song, what loudness target it aims for, and notes for your mastering engineer.",
