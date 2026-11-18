@@ -1,6 +1,6 @@
-# Studio Vault (`v1.1.0`)
+# Studio Vault (`v1.1.1`)
 
-**Version**: `1.1.0`  
+**Version**: `1.1.1`  
 **Bundle Identifier**: `com.studiovault.app`  
 **Platform**: macOS 13+ (Apple Silicon & Intel, Cocoa `WKWebView` + SQLite WAL + Vanilla ES Modules)
 

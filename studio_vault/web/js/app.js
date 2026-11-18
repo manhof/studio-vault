@@ -58,7 +58,7 @@ function updateFooter() {
 }
 
 function updateTopbarAndHub() {
-  if ($("app-version")) $("app-version").textContent = `v${S.version || "1.1.0"}`;
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "1.1.1"}`;
   const running = Boolean(S.watcher?.running);
   $("watcher-dot")?.classList.toggle("connected", running);
   if ($("watcher-label")) $("watcher-label").textContent = running ? "Folders Live" : "Folders Paused";
@@ -70,7 +70,7 @@ function updateTopbarAndHub() {
 
   const total = S.projects.length;
   const stageCount = effectiveStatuses().length || 10;
-  const unsignedSet = new Set(effectiveStatuses().filter((s) => s.role !== "signed" && s.role !== "archived").map((s) => s.key.toLowerCase()));
+  const unsignedSet = new Set(effectiveStatuses().filter((s) => s.role === "unsigned").map((s) => s.key.toLowerCase()));
   const activeWip = S.projects.filter((p) => unsignedSet.has(String(p.status || "").toLowerCase())).length;
   const openMarkers = S.projects.reduce((acc, p) => acc + Number(p.open_feedback_count || 0), 0);
 
@@ -180,7 +180,7 @@ export async function openProjectDrawer(projectId, tab = null) {
   } catch (err) { toast(`Could not load project: ${err.message}`, { kind: "error" }); }
 }
 
-export function openAuxDrawer(kind) {
+export function openAuxDrawer(kind, opts = {}) {
   const aux = $("aux-drawer"), body = $("aux-drawer-body");
   if (!aux || !body) return;
   S.activeDrawer = kind;
@@ -188,10 +188,11 @@ export function openAuxDrawer(kind) {
   $("drawer-backdrop")?.removeAttribute("hidden");
   aux.hidden = false;
   body.innerHTML = "";
-  const titles = { watcher: "Studio Folders & Inbox", demos: "Share Unsigned Demos", appearance: "Colors & Text Size", settings: "Settings" };
+  const demoTitle = opts?.mode === "signed_unreleased" ? "Share Signed Promos" : "Share Demos & Promos";
+  const titles = { watcher: "Studio Folders & Inbox", demos: demoTitle, appearance: "Colors & Text Size", settings: "Settings" };
   if ($("aux-drawer-title")) $("aux-drawer-title").textContent = titles[kind] || "Studio Vault";
   const renderers = { watcher: renderWatcherDrawer, demos: renderDemosDrawer, appearance: renderAppearanceDrawer, settings: renderSettingsDrawer };
-  renderers[kind]?.(body);
+  renderers[kind]?.(body, opts);
 }
 
 async function refreshProjectAndBoard(payload = {}) {
@@ -281,7 +282,7 @@ function bindShellEvents() {
   $("brand-lockup")?.addEventListener("keydown", (e) => { if (e.key === "Enter") goHome(); });
   for (const [id, mode] of [["btn-enter-board", "board"], ["btn-enter-table", "table"], ["btn-view-board", "board"], ["btn-view-table", "table"], ["btn-view-feedback", "feedback"]]) $(id)?.addEventListener("click", () => switchScreen("workspace", mode));
   for (const [id, drawer] of [["btn-watcher-pill", "watcher"], ["btn-hub-watcher", "watcher"], ["btn-demos-open", "demos"], ["btn-hub-demos", "demos"], ["btn-appearance", "appearance"], ["btn-settings", "settings"]]) $(id)?.addEventListener("click", () => openAuxDrawer(drawer));
-  for (const [id, fn] of [["btn-batch-pull", openBatchReleaseLookupModal], ["btn-hub-batch-pull", openBatchReleaseLookupModal], ["btn-combine-dups", () => openCombineDuplicatesModal()]]) $(id)?.addEventListener("click", fn);
+  for (const [id, fn] of [["btn-batch-pull", openBatchReleaseLookupModal], ["btn-hub-batch-pull", openBatchReleaseLookupModal], ["btn-combine-dups", () => openCombineDuplicatesModal()], ["btn-hub-promos", () => openAuxDrawer("demos", { mode: "signed_unreleased" })]]) $(id)?.addEventListener("click", fn);
   $("btn-hub-add-folder")?.addEventListener("click", handleAddStudioFolder);
   $("btn-shortcuts")?.addEventListener("click", openShortcutsModal);
   $("btn-scan-now")?.addEventListener("click", async () => {

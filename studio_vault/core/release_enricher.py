@@ -9,7 +9,7 @@ from typing import Any
 from urllib import error as url_err, parse as url_parse
 from studio_vault.config.paths import sanitize_tilde
 from studio_vault.config.settings import AppSettings
-from studio_vault.config.statuses import effective_signed_statuses
+from studio_vault.config.statuses import effective_released_statuses, effective_signed_statuses
 from studio_vault.core.catalog_audit import BOOTLEG_TYPES, COMMERCIAL_LINK_KEYS, _extract_apple_id, audit_project_pollution, is_protected_artwork, prefetch_link_ownership_map
 from studio_vault.core.credit_normalizer import infer_primary_artist_from_rows, normalize_project_credits
 from studio_vault.core.release_and_mixes import is_signed_status, should_allow_lookup_release_date
@@ -305,7 +305,7 @@ def batch_enrich_released_projects(
     """Run parallel multi-store enrichment across signed/released projects with progress and cancellation."""
     settings_obj = skill_bridge.settings() if skill_bridge is not None else AppSettings()
     signed_all = effective_signed_statuses(settings_obj)
-    allowed = signed_all if include_unreleased else ((signed_all - {"signed/unreleased"}) or signed_all)
+    allowed = signed_all if include_unreleased else (effective_released_statuses(settings_obj) or signed_all)
     id_filter = set(project_ids) if project_ids is not None else None
     targets = [r for r in storage.list_raw_project_rows() if str(r.get("status") or "").strip().lower() in allowed and (id_filter is None or r["project_id"] in id_filter)]
     sc_url, bc_urls = infer_profile_urls(storage, settings_obj)

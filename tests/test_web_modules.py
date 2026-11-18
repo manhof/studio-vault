@@ -214,8 +214,8 @@ def test_css_dark_studio_tokens_and_half_screen_overflow_rules() -> None:
 
     index_html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
     assert 'id="btn-rename-folder"' in index_html
-    assert 'v1.1.0' in index_html
-    assert 'version: "1.1.0"' in (JS_DIR / "state.js").read_text(encoding="utf-8")
+    assert 'v1.1.1' in index_html
+    assert 'version: "1.1.1"' in (JS_DIR / "state.js").read_text(encoding="utf-8")
     assert "promptDrawerFolderRename" in (JS_DIR / "app.js").read_text(encoding="utf-8")
     assert "renderDoctorSection" in (JS_DIR / "mix_launcher.js").read_text(encoding="utf-8")
     assert "renderLocalApiSection" in (JS_DIR / "settings_and_logs.js").read_text(encoding="utf-8")

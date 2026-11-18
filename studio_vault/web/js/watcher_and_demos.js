@@ -3,11 +3,12 @@
  * Watched-scoped Spotlight .als discovery inbox, and APFS zero-space Demo Exporter.
  */
 
-import { api, el, fmtBytes } from "./api.js";
+import { api, el } from "./api.js";
 import { Bus } from "./bus.js";
 import { helpTip } from "./help_tips.js";
-import { S, statusMeta } from "./state.js";
+import { S } from "./state.js";
 import { toast } from "./toasts.js";
+export { renderDemosDrawer } from "./demos_drawer_ui.js";
 
 function syncProjectsAndWatcher(res) {
   if (res?.watcher) { S.watcher = res.watcher; Bus.emit("watcher:update", S.watcher); }
@@ -229,105 +230,4 @@ export async function renderWatcherDrawer(container) {
       el("div", { className: "checklist-list" }, inboxRows),
     ]),
   ]));
-}
-
-export async function renderDemosDrawer(container) {
-  if (!container) return;
-  container.innerHTML = "";
-  container.appendChild(el("p", { className: "muted-meta" }, "Scanning top unsigned bounces..."));
-
-  let candidates = [];
-  try { candidates = await api("export_demos_preview"); }
-  catch (err) {
-    container.innerHTML = "";
-    container.appendChild(el("p", { className: "empty-hint" }, `Failed loading demo candidates: ${err.message}`));
-    return;
-  }
-
-  const selectedIds = new Set(candidates.map((c) => c.project_id));
-  const destIn = el("input", {
-    type: "text", className: "text-input mono",
-    value: S.settings?.demo_export_dir || "~/Downloads/Studio Vault Demos",
-  });
-
-  const renderBody = () => {
-    container.innerHTML = "";
-    const totalBytes = candidates.filter((c) => selectedIds.has(c.project_id)).reduce((acc, c) => acc + (c.file_size_bytes || 0), 0);
-
-    const exportBtn = el("button", {
-      type: "button", className: "primary-btn", disabled: selectedIds.size === 0,
-      onClick: async () => {
-        exportBtn.disabled = true;
-        exportBtn.textContent = "Copying tracks...";
-        try {
-          const destDir = destIn.value.trim();
-          if (destDir && destDir !== S.settings?.demo_export_dir) {
-            S.settings = await api("settings_update", { patch: { demo_export_dir: destDir } });
-          }
-          const res = await api("export_demos_run", { project_ids: Array.from(selectedIds), dest_dir: destDir });
-          toast(`Copied ${res.exported_count} demo(s) to ${res.dest_dir_tilde}`, {
-            kind: "ok", actionLabel: "Open Folder",
-            onAction: () => api("reveal_in_finder", { target_path: res.dest_dir_tilde }),
-          });
-        } catch (err) { toast(err.message, { kind: "error" }); }
-        finally { exportBtn.disabled = false; exportBtn.textContent = `Copy Selected Demos (${selectedIds.size})`; }
-      },
-    }, `Copy Selected Demos (${selectedIds.size})`);
-
-    const rows = candidates.length
-      ? candidates.map((c) => {
-        const meta = statusMeta(c.status);
-        return el("label", { className: "checklist-row" }, [
-          el("input", {
-            type: "checkbox", checked: selectedIds.has(c.project_id),
-            onChange: (ev) => {
-              if (ev.target.checked) selectedIds.add(c.project_id); else selectedIds.delete(c.project_id);
-              renderBody();
-            },
-          }),
-          el("div", { className: "form-stack", style: { flex: "1", minWidth: "0" } }, [
-            el("div", { className: "pill-row" }, [
-              el("strong", {}, c.artist ? `${c.artist} - ${c.title}` : c.title),
-              el("span", { className: "chip", style: { borderColor: meta.color } }, meta.label),
-              el("span", { className: "chip mono" }, `${c.format} • ${fmtBytes(c.file_size_bytes)}`),
-            ]),
-            el("span", { className: "muted-meta mono" }, `${c.bounce_name} -> ${c.dest_filename}`),
-          ]),
-        ]);
-      })
-      : [el("p", { className: "empty-hint" }, "No eligible unsigned projects with indexed audio bounces found.")];
-
-    container.appendChild(el("div", { className: "drawer-stack" }, [
-      el("section", { className: "panel-section" }, [
-        el("div", { className: "section-header" }, [el("h3", { className: "field-caption" }, ["Clean Sharing Folder", helpTip("demos_drawer")])]),
-        el("p", { className: "muted-meta" }, "Copy your latest unsigned tracks to a clean folder to make it easier to share."),
-        el("div", { className: "inline-form" }, [
-          destIn,
-          el("button", {
-            type: "button", className: "ghost-btn small-btn",
-            onClick: async () => {
-              const picked = await api("choose_folder", { directory: destIn.value });
-              if (picked) { destIn.value = picked; S.settings = await api("settings_update", { patch: { demo_export_dir: picked } }); }
-            },
-          }, "Choose Folder"),
-        ]),
-      ]),
-      el("section", { className: "panel-section" }, [
-        el("div", { className: "section-header" }, [
-          el("h3", {}, `Unsigned Tracks (${selectedIds.size}/${candidates.length} · ${fmtBytes(totalBytes)})`),
-          el("button", {
-            type: "button", className: "ghost-btn small-btn",
-            onClick: () => {
-              if (selectedIds.size === candidates.length) selectedIds.clear();
-              else candidates.forEach((c) => selectedIds.add(c.project_id));
-              renderBody();
-            },
-          }, selectedIds.size === candidates.length ? "Deselect All" : "Select All"),
-        ]),
-        el("div", { className: "checklist-list" }, rows),
-        exportBtn,
-      ]),
-    ]));
-  };
-  renderBody();
 }

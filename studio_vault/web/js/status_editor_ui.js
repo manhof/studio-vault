@@ -10,6 +10,7 @@ import { modal, toast } from "./toasts.js";
 
 const STAGE_ROLES = [
   ["unsigned", "Unsigned / In Progress"],
+  ["signed_unreleased", "Signed / Unreleased"],
   ["signed", "Signed / Released"],
   ["archived", "Archived / Other"],
 ];
@@ -162,7 +163,7 @@ export function renderStatusEditorSection() {
 
       return el("div", { className: "status-editor-row" }, [
         swatch, nameIn, roleSel,
-        el("span", { className: "chip mono" }, `${nTracks}`),
+        el("span", { className: "chip mono", title: `${nTracks} song(s) currently using this status` }, `${nTracks} ${nTracks === 1 ? "song" : "songs"}`),
         el("div", { className: "status-editor-actions" }, [upBtn, dnBtn, delBtn]),
       ]);
     }));
@@ -207,12 +208,21 @@ export function renderStatusEditorSection() {
       },
     }, "Reset Defaults");
 
+    const colHeaders = el("div", { className: "status-editor-header" }, [
+      el("span", {}, "Color"),
+      el("span", { style: { flex: "1 1 130px" } }, "Stage Name"),
+      el("span", { className: "field-caption", style: { flex: "0 1 165px" } }, ["What It Does", helpTip("status_roles")]),
+      el("span", { className: "field-caption" }, ["Songs", helpTip("status_counts")]),
+      el("span", { style: { marginLeft: "auto" } }, "Order"),
+    ]);
+
     host.append(
       el("div", { className: "section-header" }, [
         el("h3", { className: "field-caption" }, ["Workflow Statuses & Colors", helpTip("status_editor")]),
         saveBtn,
       ]),
-      el("p", { className: "muted-meta" }, "Customize your column stages, pick any color, reorder them, or choose whether each stage is Unsigned, Signed, or Archived."),
+      el("p", { className: "muted-meta" }, "Pick a color, rename stages, choose what each stage behaves like, or see how many songs are in each column."),
+      colHeaders,
       listEl,
       el("div", { className: "row-actions", style: { marginLeft: "0" } }, [addBtn, resetBtn])
     );

@@ -339,10 +339,11 @@ class ProjectsApiMixin:
                 skipped.append({"path": tilde_p, "reason": sanitize_tilde(str(exc))})
         return {"imported_bounces": imported_bounces, "updated_artwork": updated_artwork, "tracked_projects": tracked_projects, "skipped": skipped, "projects": self.storage.list_project_cards()}
 
-    def api_export_demos_preview(self, excluded_statuses: list[str] | None = None) -> list[DemoCandidateDTO]:
-        return self.demo_exporter.preview_candidates(excluded_statuses=excluded_statuses)
+    def api_export_demos_preview(self, excluded_statuses: list[str] | None = None, mode: str = "unsigned") -> list[DemoCandidateDTO]:
+        return self.demo_exporter.preview_candidates(excluded_statuses=excluded_statuses, mode=mode)
 
-    def api_export_demos_run(self, project_ids: list[str] | None = None, dest_dir: str | None = None) -> dict[str, Any]:
-        result = self.demo_exporter.export_demos(dest_dir=dest_dir, project_ids=project_ids)
-        self.push_notice("ok", "Demos Exported", f"Exported {result['exported_count']} demo(s) to {result['dest_dir_tilde']}.")  # type: ignore[attr-defined]
+    def api_export_demos_run(self, project_ids: list[str] | None = None, dest_dir: str | None = None, mode: str = "unsigned") -> dict[str, Any]:
+        result = self.demo_exporter.export_demos(dest_dir=dest_dir, project_ids=project_ids, mode=mode)
+        label = "Promos" if str(mode or "").strip().lower() in ("signed_unreleased", "promo", "promos") else "Demos"
+        self.push_notice("ok", f"{label} Exported", f"Exported {result['exported_count']} track(s) to {result['dest_dir_tilde']}.")  # type: ignore[attr-defined]
         return result

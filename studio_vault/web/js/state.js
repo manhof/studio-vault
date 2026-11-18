@@ -3,7 +3,7 @@
  */
 
 export const S = {
-  version: "1.1.0",
+  version: "1.1.1",
   appName: "Studio Vault",
   screen: "hub", // "hub" | "workspace"
   viewMode: "board", // "board" | "table" | "feedback"
@@ -103,7 +103,7 @@ export function isSignedStatus(statusKey) {
   if (!target) return false;
   const custom = S.settings?.status_lifecycle;
   if (Array.isArray(custom) && custom.length) {
-    return custom.some((st) => String(st.key || "").trim().toLowerCase() === target && st.role === "signed");
+    return custom.some((st) => String(st.key || "").trim().toLowerCase() === target && (st.role === "signed" || st.role === "signed_unreleased"));
   }
   const signedList = S.staticDefaults?.signed_statuses?.length
     ? S.staticDefaults.signed_statuses

@@ -160,8 +160,9 @@ def test_songstats_oauth_resource_and_rest_api_isolation(tmp_path: Path, monkeyp
 
 def test_custom_statuses_roles_demos_taxonomy_and_delete_reassign(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     storage, backend = _setup_env(tmp_path, monkeypatch)
+    real_run = subprocess.run
     xattr_calls: list[list[str]] = []
-    monkeypatch.setattr(als_standalone.subprocess, "run", lambda cmd, **_kw: xattr_calls.append(list(cmd)) or subprocess.CompletedProcess(cmd, 0, b"", b""))
+    monkeypatch.setattr(als_standalone.subprocess, "run", lambda cmd, **kw: (xattr_calls.append(list(cmd)) or subprocess.CompletedProcess(cmd, 0, b"", b"")) if (cmd and "/usr/bin/xattr" in str(cmd[0])) else real_run(cmd, **kw))
 
     lib = tmp_path / "CustomStatusLib"
     for idx, (title, st, rdate) in enumerate((
@@ -184,21 +185,30 @@ def test_custom_statuses_roles_demos_taxonomy_and_delete_reassign(tmp_path: Path
         backend.bounce_indexer.index_project_bounces(pid)
 
     try:
+        # DemoExporter separates 'unsigned' demos from 'signed_unreleased' promos cleanly
         custom_list = [
             {"key": "radio promo", "label": "Radio Promo", "color": "#ec4899", "role": "unsigned"},
+            {"key": "signed promo", "label": "Signed Promo", "color": "#a78bfa", "role": "signed_unreleased"},
             {"key": "released single", "label": "Released Single", "color": "#22c55e", "role": "signed"},
             {"key": "vaulted", "label": "Vaulted", "color": "#64748b", "role": "archived"},
         ]
         updated = backend.dispatch_rpc("settings_update", {"patch": {"status_lifecycle": custom_list}})
-        assert len(updated["status_lifecycle"]) == 3
+        assert len(updated["status_lifecycle"]) == 4
         cfg = storage.get_settings()
-        assert is_signed_status("released single", cfg) is True
+        assert is_signed_status("released single", cfg) is True and is_signed_status("signed promo", cfg) is True
         assert is_signed_status("radio promo", cfg) is False
         assert nearest_finder_tag("#22c55e") == "Green"
 
-        # DemoExporter only includes 'unsigned' role ("Radio Promo")
         cands = backend.dispatch_rpc("export_demos_preview")
         assert [c.title for c in cands] == ["Unsigned Custom Track"]
+        assert backend.dispatch_rpc("export_demos_preview", {"mode": "signed_unreleased"}) == []
+        signed_pid = next(r["project_id"] for r in storage.list_raw_project_rows() if r["title"] == "Signed Custom Track")
+        backend.dispatch_rpc("update_project_status", {"project_id": signed_pid, "status": "signed promo"})
+        promo_cands = backend.dispatch_rpc("export_demos_preview", {"mode": "signed_unreleased"})
+        assert [c.title for c in promo_cands] == ["Signed Custom Track"]
+        promo_run = backend.dispatch_rpc("export_demos_run", {"dest_dir": str(tmp_path / "PromoOut"), "mode": "signed_unreleased"})
+        assert promo_run["exported_count"] == 1 and (tmp_path / "PromoOut" / promo_cands[0].dest_filename).is_file()
+        backend.dispatch_rpc("update_project_status", {"project_id": signed_pid, "status": "released single"})
 
         # Custom role="signed" preserves release_date across cards, /v1 API, duplicate merger, batch jobs, and blocks deleted alias
         cards = backend.dispatch_rpc("list_projects")
@@ -220,16 +230,16 @@ def test_custom_statuses_roles_demos_taxonomy_and_delete_reassign(tmp_path: Path
 
         # ReadOnly /v1/taxonomy exposes custom statuses & roles
         tax = ro_svc.get_taxonomy()
-        assert [s["label"] for s in tax["status_lifecycle"]] == ["Radio Promo", "Released Single", "Vaulted"]
+        assert [s["label"] for s in tax["status_lifecycle"]] == ["Radio Promo", "Signed Promo", "Released Single", "Vaulted"]
 
-        # Reassign & delete "released single" -> moves track to "radio promo" and clears signed release_date!
+        # Reassign & delete "released single" -> moves track to "signed promo" and preserves signed release_date, then move to unsigned clears it!
         del_res = backend.dispatch_rpc("status_delete_reassign", {
             "deleted_key": "released single",
             "reassign_to": "radio promo",
             "status_lifecycle": updated["status_lifecycle"],
         })
         assert del_res["ok"] is True and del_res["moved_count"] == 1
-        assert len(del_res["settings"]["status_lifecycle"]) == 2
+        assert len(del_res["settings"]["status_lifecycle"]) == 3
         assert all(c.status == "radio promo" for c in del_res["projects"])
         moved_row = next(r for r in storage.list_raw_project_rows() if r["title"] == "Signed Custom Track")
         assert (moved_row.get("release") or {}).get("release_date") is None
@@ -282,7 +292,7 @@ def test_plain_english_ux_four_hub_cards_settings_tabs_and_tooltips() -> None:
         "db_diagnostics", "error_logs", "release_section", "smart_link", "isrc", "upc", "catalog_number",
         "musical_scale", "bounce_date", "mastering_section", "target_lufs", "mix_cuts_section",
         "git_diff_section", "catalog_api_keys", "songstats_mcp", "soundcloud_links", "rename_folder",
-        "combine_duplicates", "local_api",
+        "combine_duplicates", "local_api", "status_roles", "status_counts",
     }
     assert expected_keys <= set(tips.keys())
     forbidden_jargon = ("sqlite", "kqueue", "pkce", "dns rebinding", "cors", "apfs cow")
@@ -293,8 +303,8 @@ def test_plain_english_ux_four_hub_cards_settings_tabs_and_tooltips() -> None:
 
     index_html = (REPO_ROOT / "studio_vault" / "web" / "index.html").read_text(encoding="utf-8")
     assert index_html.count('<article class="welcome-card">') == 4
-    assert "Copy your latest unsigned tracks to a clean folder to make it easier to share." in index_html
-    assert "Share Unsigned Demos" in index_html and "Find Release Info &amp; Links" in index_html
+    assert "Copy your latest unsigned demos or signed unreleased promos to a clean folder to make it easier to share." in index_html
+    assert "Share Unsigned Demos" in index_html and "Share Signed Promos" in index_html and "Find Release Info &amp; Links" in index_html
 
     settings_js = (REPO_ROOT / "studio_vault" / "web" / "js" / "settings_and_logs.js").read_text(encoding="utf-8")
     assert '"General"' in settings_js and '"Advanced"' in settings_js
@@ -314,13 +324,15 @@ globalThis.setTimeout ??= () => 0; globalThis.clearTimeout ??= () => {{}};
 const tx = (n) => [n.textContent || "", n._at?.value || "", ...(n.children || []).map(tx)].join(" ");
 const btns = (n) => [...(n.tagName === "button" ? [n] : []), ...(n.children || []).flatMap(btns)];
 globalThis.fetch = async (u, o) => ({{ ok: true, json: async () => u.includes("settings_update") ? ({{ ok: true, result: {{ status_lifecycle: JSON.parse(o.body).patch.status_lifecycle, status_colors: {{}} }} }}) : ({{ ok: true, result: {{ ok: true, mode: "none", oauth_configured: false, api_key_configured: false, songstats_configured: false }} }}) }});
-import {{ S }} from "{js_dir}/state.js"; import {{ renderStatusEditorSection }} from "{js_dir}/status_editor_ui.js"; import {{ renderSongstatsConnectBar }} from "{js_dir}/songstats_and_art_ui.js";
+import {{ S, isSignedStatus }} from "{js_dir}/state.js"; import {{ renderStatusEditorSection }} from "{js_dir}/status_editor_ui.js"; import {{ renderSongstatsConnectBar }} from "{js_dir}/songstats_and_art_ui.js";
 (async () => {{
   S.settings = {{ status_lifecycle: [{{ key: "spark", label: "Spark", color: "#38bdf8", role: "unsigned" }}] }};
   const ed = renderStatusEditorSection();
   btns(ed).find((b) => tx(b).includes("Add Status"))._ev.click();
   await btns(ed).find((b) => tx(b).includes("Save Statuses"))._ev.click();
-  if (S.settings.status_lifecycle.length !== 2 || !tx(ed).includes("Stage 2")) throw new Error("Stale draft after save");
+  if (S.settings.status_lifecycle.length !== 2 || !tx(ed).includes("Stage 2") || !tx(ed).includes("0 songs")) throw new Error("Stale draft after save");
+  S.settings.status_lifecycle.push({{ key: "promo id", label: "Promo ID", color: "#a78bfa", role: "signed_unreleased" }});
+  if (!isSignedStatus("promo id") || isSignedStatus("spark")) throw new Error("isSignedStatus role check failed");
   const bar = renderSongstatsConnectBar({{ songstats_configured: true, oauth_configured: true, mode: "oauth" }});
   await btns(bar).find((b) => tx(b).includes("Disconnect"))._ev.click();
   if (tx(bar).includes("Reconnect Account")) throw new Error("Disconnect left oauth_configured set");

@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.config.settings import AppSettings
-from studio_vault.config.statuses import effective_demo_excluded_statuses
+from studio_vault.config.statuses import effective_demo_excluded_statuses, effective_promo_statuses
 from studio_vault.types import BounceTrackDTO, DemoCandidateDTO
 
 logger = logging.getLogger("studio_vault.core")
@@ -49,10 +49,12 @@ class DemoExporter:
         self._settings_fn = settings_fn
 
     def preview_candidates(
-        self, excluded_statuses: list[str] | None = None
+        self, excluded_statuses: list[str] | None = None, mode: str = "unsigned"
     ) -> list[DemoCandidateDTO]:
-        """Return preview list of eligible unsigned projects paired with their top bounce."""
+        """Return preview list of eligible unsigned demos or signed unreleased promos."""
         cfg = self._settings_fn()
+        norm_mode = "signed_unreleased" if str(mode or "").strip().lower() in ("signed_unreleased", "promo", "promos") else "unsigned"
+        promo_keys = effective_promo_statuses(cfg) if norm_mode == "signed_unreleased" else set()
         excl_raw = excluded_statuses if excluded_statuses is not None else effective_demo_excluded_statuses(cfg)
         excluded = {s.strip().lower() for s in excl_raw if s}
 
@@ -62,10 +64,14 @@ class DemoExporter:
 
         for card in cards:
             st_norm = card.status.strip().lower()
-            if st_norm in excluded:
-                continue
-            if card.project_type == "dj_mix" and ("dj_mix_hoe" in excluded or "dj_mix_other" in excluded):
-                continue
+            if norm_mode == "signed_unreleased":
+                if st_norm not in promo_keys or card.project_type == "dj_mix":
+                    continue
+            else:
+                if st_norm in excluded:
+                    continue
+                if card.project_type == "dj_mix" and ("dj_mix_hoe" in excluded or "dj_mix_other" in excluded):
+                    continue
 
             bounces = self._storage.list_bounces(card.project_id)
             picked = _pick_best_bounce(bounces)
@@ -105,11 +111,14 @@ class DemoExporter:
         dest_dir: str | Path | None = None,
         project_ids: list[str] | None = None,
         excluded_statuses: list[str] | None = None,
+        mode: str = "unsigned",
     ) -> dict[str, Any]:
-        """Clone selected demo bounces to destination folder via APFS cp -c (fallback copy2)."""
+        """Clone selected demo/promo bounces to destination folder via APFS cp -c (fallback copy2)."""
         cfg = self._settings_fn()
-        target_root = expand_path(dest_dir or cfg.demo_export_dir)
-        candidates = self.preview_candidates(excluded_statuses=excluded_statuses)
+        norm_mode = "signed_unreleased" if str(mode or "").strip().lower() in ("signed_unreleased", "promo", "promos") else "unsigned"
+        default_dir = cfg.promo_export_dir if norm_mode == "signed_unreleased" else cfg.demo_export_dir
+        target_root = expand_path(dest_dir or default_dir)
+        candidates = self.preview_candidates(excluded_statuses=excluded_statuses, mode=norm_mode)
         if project_ids is not None:
             allowed = set(project_ids)
             candidates = [c for c in candidates if c.project_id in allowed]

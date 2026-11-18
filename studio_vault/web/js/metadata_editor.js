@@ -147,7 +147,7 @@ export function renderMetadataTab(container, detail) {
   const labelIn = el("input", { type: "text", className: "text-input", value: rel.label || "", placeholder: "Cleaned automatically on save" });
   const albumIn = el("input", { type: "text", className: "text-input", value: rel.album || "" });
   const { inp: relDateIn, row: relDateRow } = makeDateRow("release_date", rel.release_date, isSigned, "Release date cleared");
-  const relDateBadge = !isSigned ? el("span", { className: "chip mono" }, "Signed / Released only") : null;
+  const relDateBadge = !isSigned ? el("span", { className: "chip mono" }, "Signed tracks only") : null;
   const catNumIn = el("input", { type: "text", className: "text-input mono", value: rel.catalog_number || "" });
   const isrcIn = el("input", { type: "text", className: "text-input mono", value: rel.isrc || "" });
   const upcIn = el("input", { type: "text", className: "text-input mono", value: rel.upc || "" });

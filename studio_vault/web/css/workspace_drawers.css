@@ -305,6 +305,15 @@
 
 .settings-tabs { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .settings-tabs > button { text-align: center; padding: 6px 10px; }
+.status-editor-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--muted);
+}
 .status-editor-row {
   display: flex;
   flex-wrap: wrap;

@@ -1,8 +1,8 @@
-# Studio Vault — Executive Master Plan (`v1.1.0`)
+# Studio Vault — Executive Master Plan (`v1.1.1`)
 
 ## 1. TL;DR
 
-**Studio Vault (`1.1.0`)** is a 100% standalone macOS desktop application (`com.studiovault.app`) combining a Cocoa `pywebview` shell, token-secured loopback HTTP/1.1 byte-range server, SQLite WAL cache, zero-build Vanilla ES Modules, native `.als` version/diff/Finder engine, and a local read-only `/v1` REST API:
+**Studio Vault (`1.1.1`)** is a 100% standalone macOS desktop application (`com.studiovault.app`) combining a Cocoa `pywebview` shell, token-secured loopback HTTP/1.1 byte-range server, SQLite WAL cache, zero-build Vanilla ES Modules, native `.als` version/diff/Finder engine, and a local read-only `/v1` REST API:
 
 1. **Songstats Dual Connection, Custom Statuses, Plain-English UX & 100% Standalone Engine (`v1.1.0`)**: Fixes Songstats OAuth (`/oauth/token` RFC 8707 `resource` parameter) and isolates Keychain API keys to a native `SongstatsRestClient` (`songstats_rest.py`); adds full customizable workflow stages & colors (`statuses.py`, `status_editor_ui.js`, `status_delete_reassign`); builds native `.als` XML snapshot diffing, `.als` save auto-commits, and binary-plist Finder color tagging (`als_standalone.py`, hiding external LaunchAgent cards unless installed); separates **Share Unsigned Demos** and **Find Release Info & Links** into a 4-card plain-English Home screen; splits Settings into **General | Advanced** tabs; and rewrites all `?` tooltips in everyday language.
 2. **Local Read-Only `/v1` REST API & `--api-only` Mode (`v1.0.0`)**: Exposes `http://127.0.0.1:48770/v1` + OpenAPI 3.1.0 (`local_api.py`, `local_api_runtime.py`, `readonly_api.py`, `readonly_helpers.py`, `openapi_schema.py`, `local_api_ui.js`) backed by SQLite `PRAGMA query_only = ON`, `GET`/`HEAD`-only enforcement (`405`), browser `Origin`/`Host` blocking (`403`), optional Keychain Bearer auth (`local_api_token`), `local_api.json` discovery manifest, and foreground `--api-only` CLI serving.

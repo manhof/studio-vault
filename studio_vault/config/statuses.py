@@ -10,7 +10,7 @@ from typing import Any
 
 from studio_vault.config.paths import bundle_dir
 
-VALID_STATUS_ROLES: frozenset[str] = frozenset({"unsigned", "signed", "archived"})
+VALID_STATUS_ROLES: frozenset[str] = frozenset({"unsigned", "signed_unreleased", "signed", "archived"})
 FINDER_TAGS: tuple[str, ...] = ("Blue", "Yellow", "Orange", "Green", "Purple", "Gray", "Red")
 FINDER_TAG_IDS: dict[str, int] = {
     "None": 0, "Gray": 1, "Green": 2, "Purple": 3, "Blue": 4, "Yellow": 5, "Red": 6, "Orange": 7,
@@ -38,11 +38,13 @@ def _static_defaults() -> dict[str, Any]:
 
 
 def default_status_role(key: str, raw_role: Any = None) -> str:
-    """Return validated role ('unsigned' | 'signed' | 'archived') for a status entry."""
+    """Return validated role ('unsigned' | 'signed_unreleased' | 'signed' | 'archived') for a status entry."""
     clean = str(raw_role or "").strip().lower()
     if clean in VALID_STATUS_ROLES:
         return clean
     low_key = str(key or "").strip().lower()
+    if low_key == "signed/unreleased":
+        return "signed_unreleased"
     if low_key in _FALLBACK_SIGNED:
         return "signed"
     if low_key in _FALLBACK_ARCHIVED:
@@ -144,19 +146,29 @@ def effective_status_lifecycle(settings: Any = None) -> list[dict[str, str]]:
 
 
 def effective_signed_statuses(settings: Any = None) -> set[str]:
-    """Return lowercase status keys treated as Signed / Released for dates and release enrichment."""
+    """Return lowercase status keys treated as Signed (released or unreleased) for dates & enrichment."""
     custom_raw = getattr(settings, "status_lifecycle", None) if settings is not None else None
     if isinstance(custom_raw, list) and len(custom_raw) > 0:
-        return {s["key"].lower() for s in effective_status_lifecycle(settings) if s.get("role") == "signed"}
+        return {s["key"].lower() for s in effective_status_lifecycle(settings) if s.get("role") in ("signed", "signed_unreleased")}
     raw = _static_defaults().get("signed_statuses") or list(_FALLBACK_SIGNED)
     return {str(s).strip().lower() for s in raw if s and str(s).strip()}
+
+
+def effective_released_statuses(settings: Any = None) -> set[str]:
+    """Return lowercase status keys treated as Signed / Released."""
+    return {s["key"].lower() for s in effective_status_lifecycle(settings) if s.get("role") == "signed"}
+
+
+def effective_promo_statuses(settings: Any = None) -> set[str]:
+    """Return lowercase status keys treated as Signed / Unreleased (for Promo Sharing)."""
+    return {s["key"].lower() for s in effective_status_lifecycle(settings) if s.get("role") == "signed_unreleased"}
 
 
 def effective_demo_excluded_statuses(settings: Any = None) -> list[str]:
     """Return status keys excluded from Unsigned Demo Sharing."""
     custom_raw = getattr(settings, "status_lifecycle", None) if settings is not None else None
     if isinstance(custom_raw, list) and len(custom_raw) > 0:
-        return [s["key"] for s in effective_status_lifecycle(settings) if s.get("role") in ("signed", "archived")]
+        return [s["key"] for s in effective_status_lifecycle(settings) if s.get("role") in ("signed", "signed_unreleased", "archived")]
     configured = getattr(settings, "demo_excluded_statuses", None) if settings is not None else None
     if isinstance(configured, list) and configured:
         return [str(s) for s in configured if str(s).strip()]

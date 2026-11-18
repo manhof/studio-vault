@@ -116,6 +116,7 @@ class AppSettings:
     external_excluded_subdirs: list[str] = field(default_factory=lambda: ["OLD", "Archive"])
     title_aliases: dict[str, str] = field(default_factory=dict)
     demo_export_dir: str = "~/Downloads/Studio Vault Demos"
+    promo_export_dir: str = "~/Downloads/Studio Vault Promos"
     demo_excluded_statuses: list[str] = field(default_factory=list)
     git_note_debounce_sec: float = 15.0
     watcher_debounce_sec: float = 2.5
@@ -142,6 +143,7 @@ class AppSettings:
         raw["bandcamp_profile_urls"] = _clean_http_url_list(raw.get("bandcamp_profile_urls"))
         raw["ableton_skill_dir"] = sanitize_tilde(raw["ableton_skill_dir"])
         raw["demo_export_dir"] = sanitize_tilde(raw["demo_export_dir"])
+        raw["promo_export_dir"] = sanitize_tilde(raw["promo_export_dir"])
         raw["watched_library_dirs"] = [sanitize_tilde(p) for p in raw["watched_library_dirs"] if p]
         raw["external_bounce_dirs"] = [sanitize_tilde(p) for p in raw["external_bounce_dirs"] if p]
         raw["discovery_folder_rules"] = {
@@ -193,6 +195,7 @@ class AppSettings:
             external_excluded_subdirs=[str(x) for x in merged["external_excluded_subdirs"]],
             title_aliases={str(k): str(v) for k, v in dict(merged["title_aliases"]).items()},
             demo_export_dir=sanitize_tilde(str(merged["demo_export_dir"])),
+            promo_export_dir=sanitize_tilde(str(merged.get("promo_export_dir") or "~/Downloads/Studio Vault Promos")),
             demo_excluded_statuses=[str(s) for s in merged["demo_excluded_statuses"]],
             git_note_debounce_sec=max(1.0, float(merged["git_note_debounce_sec"])),
             watcher_debounce_sec=max(0.5, float(merged["watcher_debounce_sec"])),
@@ -284,6 +287,7 @@ def build_seeded_settings() -> AppSettings:
         external_excluded_subdirs=[str(x) for x in excl_subdirs],
         title_aliases={str(k): str(v) for k, v in aliases.items()},
         demo_export_dir=demo_export,
+        promo_export_dir=sanitize_tilde(str(defs.get("promo_export_dir", "~/Downloads/Studio Vault Promos"))),
         demo_excluded_statuses=list(defs.get("demo_excluded_statuses", [])),
         git_note_debounce_sec=float(defs.get("git_note_debounce_sec", 15.0)),
         watcher_debounce_sec=float(defs.get("watcher_debounce_sec", 2.5)),
