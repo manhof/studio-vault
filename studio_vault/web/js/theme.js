@@ -5,7 +5,9 @@
 
 import { api, clearCssTokenCache, el } from "./api.js";
 import { Bus } from "./bus.js";
+import { helpTip } from "./help_tips.js";
 import { S, effectiveStatuses, statusMeta } from "./state.js";
+import { createFinderColorButton } from "./status_editor_ui.js";
 import { toast } from "./toasts.js";
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
@@ -225,28 +227,24 @@ export function renderAppearanceDrawer(container) {
   });
 
   const statusSwatches = effectiveStatuses().map((st) => {
-    const picker = el("input", {
-      type: "color", className: "color-picker-input", value: normalizeHex(statusMeta(st.key).color, "#8a8f98"),
-      "aria-label": `${st.label} color`,
-      onInput: () => {
-        const hex = picker.value.toLowerCase();
-        const nextStatus = { ...(S.settings?.status_colors || {}), [st.key]: hex };
-        const patchSettings = { ...(S.settings || {}), status_colors: nextStatus };
-        if (Array.isArray(patchSettings.status_lifecycle) && patchSettings.status_lifecycle.length) {
-          patchSettings.status_lifecycle = patchSettings.status_lifecycle.map((item) => (item.key === st.key ? { ...item, color: hex } : item));
-        }
-        S.settings = patchSettings;
-        Bus.emit("theme:changed", { statusKey: st.key, color: hex });
-      },
-      onChange: () => {
-        const patch = { status_colors: S.settings?.status_colors || {} };
-        if (Array.isArray(S.settings?.status_lifecycle) && S.settings.status_lifecycle.length) {
-          patch.status_lifecycle = S.settings.status_lifecycle;
-        }
-        persistPatch(patch);
-      },
-    });
-    return el("label", { className: "color-swatch-item" }, [picker, el("span", {}, st.label)]);
+    const meta = statusMeta(st.key);
+    const picker = createFinderColorButton(meta.color, meta.finder_tag, ({ finder_tag, color }) => {
+      const nextStatus = { ...(S.settings?.status_colors || {}), [st.key]: color };
+      const patchSettings = { ...(S.settings || {}), status_colors: nextStatus };
+      if (Array.isArray(patchSettings.status_lifecycle) && patchSettings.status_lifecycle.length) {
+        patchSettings.status_lifecycle = patchSettings.status_lifecycle.map((item) => (
+          item.key === st.key ? { ...item, color, finder_tag } : item
+        ));
+      }
+      S.settings = patchSettings;
+      Bus.emit("theme:changed", { statusKey: st.key, color });
+      const patch = { status_colors: nextStatus };
+      if (Array.isArray(patchSettings.status_lifecycle) && patchSettings.status_lifecycle.length) {
+        patch.status_lifecycle = patchSettings.status_lifecycle;
+      }
+      persistPatch(patch);
+    }, { label: st.label });
+    return el("div", { className: "color-swatch-item" }, [picker, el("span", {}, st.label)]);
   });
 
   const zebraBox = el("input", {
@@ -291,7 +289,7 @@ export function renderAppearanceDrawer(container) {
     ]),
     el("section", { className: "panel-section" }, [
       el("div", { className: "section-header" }, [
-        el("h3", {}, "Lifecycle Status Colors"),
+        el("h3", { className: "field-caption" }, ["Lifecycle Status Colors", helpTip("status_colors_finder")]),
         el("button", {
           type: "button", className: "ghost-btn small-btn",
           onClick: async () => {

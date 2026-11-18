@@ -12,6 +12,10 @@ from studio_vault.config.paths import bundle_dir
 
 VALID_STATUS_ROLES: frozenset[str] = frozenset({"unsigned", "signed_unreleased", "signed", "archived"})
 FINDER_TAGS: tuple[str, ...] = ("Blue", "Yellow", "Orange", "Green", "Purple", "Gray", "Red")
+FINDER_TAG_COLORS: dict[str, str] = {
+    "Blue": "#38bdf8", "Yellow": "#facc15", "Orange": "#fb923c", "Green": "#34d399",
+    "Purple": "#a78bfa", "Gray": "#94a3b8", "Red": "#f87171",
+}
 FINDER_TAG_IDS: dict[str, int] = {
     "None": 0, "Gray": 1, "Green": 2, "Purple": 3, "Blue": 4, "Yellow": 5, "Red": 6, "Orange": 7,
 }
@@ -107,38 +111,56 @@ def normalize_status_lifecycle(
         seen_lower.add(key)
 
         base = defaults_by_key.get(key, {})
-        color_in = str(raw.get("color") or base.get("color") or "#94a3b8").strip()
-        color = color_in.lower() if _HEX_RE.match(color_in) else "#94a3b8"
-        role = default_status_role(key, raw.get("role") or base.get("role"))
+        tag_colors = {**FINDER_TAG_COLORS, **{str(k).title(): str(v).lower() for k, v in (_static_defaults().get("finder_tag_colors") or {}).items()}}
+        color_in = str(raw.get("color") or "").strip().lower()
+        if color_in == "#000000":
+            color_in = ""
         raw_tag = str(raw.get("finder_tag") or "").strip().title()
+        base_tag = str(base.get("finder_tag") or "").strip().title()
         base_color = str(base.get("color") or "").strip().lower()
-        if raw_tag in FINDER_TAGS and (not base_color or color == base_color or raw.get("finder_tag")):
+        if raw_tag in FINDER_TAGS and (not color_in or color_in == base_color or color_in == tag_colors.get(raw_tag)):
             finder_tag = raw_tag
+        elif color_in and _HEX_RE.match(color_in):
+            finder_tag = nearest_finder_tag(color_in)
+        elif base_tag in FINDER_TAGS:
+            finder_tag = base_tag
         else:
-            finder_tag = nearest_finder_tag(color)
-        cleaned.append({"key": key, "label": label, "color": color, "role": role, "finder_tag": finder_tag})
+            finder_tag = nearest_finder_tag(base_color or "#94a3b8")
+        role = default_status_role(key, raw.get("role") or base.get("role"))
+        cleaned.append({"key": key, "label": label, "color": tag_colors[finder_tag], "role": role, "finder_tag": finder_tag})
     return cleaned
 
 
 def effective_status_lifecycle(settings: Any = None) -> list[dict[str, str]]:
-    """Return active ordered status definitions with user status_colors overlaid."""
+    """Return active ordered status definitions snapped to the 7 macOS Finder tag colors."""
     custom_raw = getattr(settings, "status_lifecycle", None) if settings is not None else None
     colors_map = getattr(settings, "status_colors", None) if settings is not None else None
+    tag_colors = {**FINDER_TAG_COLORS, **{str(k).title(): str(v).lower() for k, v in (_static_defaults().get("finder_tag_colors") or {}).items()}}
     base_list = custom_raw if (isinstance(custom_raw, list) and len(custom_raw) > 0) else _static_defaults().get("status_lifecycle", [])
     out: list[dict[str, str]] = []
     for raw in base_list:
         if not isinstance(raw, Mapping) or not raw.get("key"):
             continue
         key = str(raw["key"]).strip()
-        base_col = str(raw.get("color") or "#94a3b8").strip().lower()
+        base_col = str(raw.get("color") or "").strip().lower()
+        if base_col == "#000000":
+            base_col = ""
         override = str((colors_map or {}).get(key) or (colors_map or {}).get(key.lower()) or "").strip().lower()
-        color = override if _HEX_RE.match(override) else (base_col if _HEX_RE.match(base_col) else "#94a3b8")
+        if override == "#000000":
+            override = ""
         raw_tag = str(raw.get("finder_tag") or "").strip().title()
-        finder_tag = nearest_finder_tag(color) if (override and _HEX_RE.match(override)) else (raw_tag if raw_tag in FINDER_TAGS else nearest_finder_tag(color))
+        if override and _HEX_RE.match(override):
+            finder_tag = nearest_finder_tag(override)
+        elif raw_tag in FINDER_TAGS and (not base_col or base_col == tag_colors.get(raw_tag)):
+            finder_tag = raw_tag
+        elif base_col and _HEX_RE.match(base_col):
+            finder_tag = nearest_finder_tag(base_col)
+        else:
+            finder_tag = raw_tag if raw_tag in FINDER_TAGS else "Gray"
         out.append({
             "key": key,
             "label": str(raw.get("label") or key).strip(),
-            "color": color,
+            "color": tag_colors[finder_tag],
             "role": default_status_role(key, raw.get("role")),
             "finder_tag": finder_tag,
         })

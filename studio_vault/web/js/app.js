@@ -58,7 +58,7 @@ function updateFooter() {
 }
 
 function updateTopbarAndHub() {
-  if ($("app-version")) $("app-version").textContent = `v${S.version || "1.1.1"}`;
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "1.1.2"}`;
   const running = Boolean(S.watcher?.running);
   $("watcher-dot")?.classList.toggle("connected", running);
   if ($("watcher-label")) $("watcher-label").textContent = running ? "Folders Live" : "Folders Paused";

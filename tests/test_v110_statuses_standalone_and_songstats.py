@@ -292,9 +292,11 @@ def test_plain_english_ux_four_hub_cards_settings_tabs_and_tooltips() -> None:
         "db_diagnostics", "error_logs", "release_section", "smart_link", "isrc", "upc", "catalog_number",
         "musical_scale", "bounce_date", "mastering_section", "target_lufs", "mix_cuts_section",
         "git_diff_section", "catalog_api_keys", "songstats_mcp", "soundcloud_links", "rename_folder",
-        "combine_duplicates", "local_api", "status_roles", "status_counts",
+        "combine_duplicates", "local_api", "status_roles", "status_counts", "status_colors_finder",
     }
     assert expected_keys <= set(tips.keys())
+    wip_healed = next(s for s in effective_status_lifecycle(AppSettings(status_colors={"wip": "#000000"})) if s["key"] == "wip")
+    assert wip_healed["finder_tag"] == "Yellow" and wip_healed["color"] == "#facc15"
     forbidden_jargon = ("sqlite", "kqueue", "pkce", "dns rebinding", "cors", "apfs cow")
     for k, val in tips.items():
         low = str(val).lower()
@@ -324,13 +326,14 @@ globalThis.setTimeout ??= () => 0; globalThis.clearTimeout ??= () => {{}};
 const tx = (n) => [n.textContent || "", n._at?.value || "", ...(n.children || []).map(tx)].join(" ");
 const btns = (n) => [...(n.tagName === "button" ? [n] : []), ...(n.children || []).flatMap(btns)];
 globalThis.fetch = async (u, o) => ({{ ok: true, json: async () => u.includes("settings_update") ? ({{ ok: true, result: {{ status_lifecycle: JSON.parse(o.body).patch.status_lifecycle, status_colors: {{}} }} }}) : ({{ ok: true, result: {{ ok: true, mode: "none", oauth_configured: false, api_key_configured: false, songstats_configured: false }} }}) }});
-import {{ S, isSignedStatus }} from "{js_dir}/state.js"; import {{ renderStatusEditorSection }} from "{js_dir}/status_editor_ui.js"; import {{ renderSongstatsConnectBar }} from "{js_dir}/songstats_and_art_ui.js";
+import {{ S, isSignedStatus, snapToFinderTag }} from "{js_dir}/state.js"; import {{ renderStatusEditorSection }} from "{js_dir}/status_editor_ui.js"; import {{ renderSongstatsConnectBar }} from "{js_dir}/songstats_and_art_ui.js";
 (async () => {{
-  S.settings = {{ status_lifecycle: [{{ key: "spark", label: "Spark", color: "#38bdf8", role: "unsigned" }}] }};
+  if (snapToFinderTag("#000000", "Yellow").color !== "#facc15") throw new Error("Black WIP did not heal to Yellow");
+  S.settings = {{ status_lifecycle: [{{ key: "spark", label: "Spark", color: "#38bdf8", finder_tag: "Blue", role: "unsigned" }}] }};
   const ed = renderStatusEditorSection();
   btns(ed).find((b) => tx(b).includes("Add Status"))._ev.click();
   await btns(ed).find((b) => tx(b).includes("Save Statuses"))._ev.click();
-  if (S.settings.status_lifecycle.length !== 2 || !tx(ed).includes("Stage 2") || !tx(ed).includes("0 songs")) throw new Error("Stale draft after save");
+  if (S.settings.status_lifecycle.length !== 2 || !tx(ed).includes("Stage 2") || !tx(ed).includes("Song") || !tx(ed).includes("Count") || tx(ed).includes("0 songs")) throw new Error("Status editor layout or draft failed");
   S.settings.status_lifecycle.push({{ key: "promo id", label: "Promo ID", color: "#a78bfa", role: "signed_unreleased" }});
   if (!isSignedStatus("promo id") || isSignedStatus("spark")) throw new Error("isSignedStatus role check failed");
   const bar = renderSongstatsConnectBar({{ songstats_configured: true, oauth_configured: true, mode: "oauth" }});
