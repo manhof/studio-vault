@@ -71,10 +71,10 @@ export function renderLocalApiSection(initialStatus, copyClipboardFn) {
     }, "Save API Settings");
 
     const form = el("form", { className: "form-stack" }, [
-      el("label", { className: "checkbox-inline" }, [enabledChk, "Enable Read-Only Local API (127.0.0.1 loopback)"]),
+      el("label", { className: "checkbox-inline" }, [enabledChk, "Allow local read-only access on this Mac (127.0.0.1)"]),
       el("div", { className: "row-actions" }, [
-        el("label", { className: "field-label" }, ["Loopback Port (default 48770)", portIn]),
-        el("label", { className: "checkbox-inline" }, [reqTokenChk, "Require Keychain Bearer Token"]),
+        el("label", { className: "field-label" }, ["Port (default 48770)", portIn]),
+        el("label", { className: "checkbox-inline" }, [reqTokenChk, "Require access password (Bearer Token)"]),
       ]),
       el("div", { className: "pill-row" }, [
         saveBtn,

@@ -261,17 +261,17 @@ export async function openBatchReleaseLookupModal() {
   let includeUnrel = false, downloadArtwork = true, fillSmartLink = false, repairPolluted = true;
   let closed = false, preview = null, credsDirty = false, activeScanId = 0, runningJobId = null;
   const checkedMap = new Map(), userTouched = new Set(), bodyWrap = el("div", { className: "batch-lookup-modal" });
-  const modalPromise = modal({ title: "Batch Pull Release Info", body: bodyWrap, buttons: [{ label: "Cancel", value: false }, { label: "Apply to Selected Tracks", value: true, primary: true }] });
+  const modalPromise = modal({ title: "Find Release Info & Store Links", body: bodyWrap, buttons: [{ label: "Cancel", value: false }, { label: "Save to Selected Songs", value: true, primary: true }] });
   const getOpts = () => ({ downloadArtwork, fillSmartLink, repairPolluted });
   const getSelectedIds = () => BUCKET_DEFS.flatMap((b) => normalizeBuckets(preview)[b.key]).filter((it) => checkedMap.get(it.project_id) && computeRowPills(it, getOpts()).length > 0).map((it) => it.project_id);
   const syncApplyBtn = (scanning = false) => {
     const applyEl = bodyWrap.closest(".modal-card")?.querySelector(".modal-actions .primary-btn");
-    if (applyEl) { applyEl.textContent = scanning ? "Scanning..." : "Apply to Selected Tracks"; applyEl.disabled = scanning || getSelectedIds().length === 0; }
+    if (applyEl) { applyEl.textContent = scanning ? "Searching..." : "Save to Selected Songs"; applyEl.disabled = scanning || getSelectedIds().length === 0; }
   };
   const renderBody = () => {
     if (closed || !preview) return;
     bodyWrap.innerHTML = "";
-    const rescanBtn = btn("Re-scan Now", credsDirty ? "primary-btn small-btn" : "ghost-btn small-btn", () => { credsDirty = false; loadDryRun(); });
+    const rescanBtn = btn("Search Again", credsDirty ? "primary-btn small-btn" : "ghost-btn small-btn", () => { credsDirty = false; loadDryRun(); });
     const markCredsDirty = () => { credsDirty = true; rescanBtn.className = "primary-btn small-btn"; };
     bodyWrap.append(
       renderSongstatsConnectBar(preview.credentials, { compact: true, onConnected: () => { credsDirty = false; loadDryRun(); }, onChanged: markCredsDirty }),
@@ -279,10 +279,10 @@ export async function openBatchReleaseLookupModal() {
     );
     const mkChk = (lbl, chk, fn, ex = null) => { const i = el("input", { type: "checkbox", checked: chk }); i.addEventListener("change", () => fn(i.checked)); return el("label", { className: "checkbox-inline" }, [i, lbl, ex]); };
     bodyWrap.appendChild(el("div", { className: "batch-options-bar" }, [
-      mkChk("Download missing 1400×1400 cover art", downloadArtwork, (v) => { downloadArtwork = v; renderBody(); }),
-      mkChk("Repair polluted links, metadata & pop covers", repairPolluted, async (v) => { repairPolluted = v; await loadDryRun(); }),
-      mkChk("Fill empty Smart Link / Pre-Save", fillSmartLink, (v) => { fillSmartLink = v; renderBody(); }, helpTip("smart_link")),
-      mkChk("Include Signed / Unreleased", includeUnrel, async (v) => { includeUnrel = v; await loadDryRun(); }),
+      mkChk("Download missing cover art", downloadArtwork, (v) => { downloadArtwork = v; renderBody(); }),
+      mkChk("Fix wrong store links, details & cover art", repairPolluted, async (v) => { repairPolluted = v; await loadDryRun(); }),
+      mkChk("Add clickable Smart Link", fillSmartLink, (v) => { fillSmartLink = v; renderBody(); }, helpTip("smart_link")),
+      mkChk("Also include Signed / Unreleased", includeUnrel, async (v) => { includeUnrel = v; await loadDryRun(); }),
       rescanBtn,
     ]));
     const buckets = normalizeBuckets(preview);

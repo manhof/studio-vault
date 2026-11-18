@@ -1,14 +1,16 @@
-# Studio Vault (`v1.0.0`)
+# Studio Vault (`v1.1.0`)
 
-**Version**: `1.0.0`  
+**Version**: `1.1.0`  
 **Bundle Identifier**: `com.studiovault.app`  
 **Platform**: macOS 13+ (Apple Silicon & Intel, Cocoa `WKWebView` + SQLite WAL + Vanilla ES Modules)
 
-**Studio Vault** is a standalone native macOS desktop application for version-controlling **Ableton Live (`.als`)** sessions, organizing tracks across a 10-stage studio production pipeline, auditioning WAV/AIFF/FLAC/MP3 studio bounces on a 60fps Retina waveform player, capturing `@ MM:SS` timestamped mix feedback synchronized directly into each song's Git-tracked `project.json`, and exposing a strictly read-only `/v1` local REST API for external tools and scripts.
+**Studio Vault** is a 100% standalone native macOS desktop application for organizing **Ableton Live (`.als`)** sessions across customizable production stages, auditioning WAV/AIFF/FLAC/MP3 studio bounces on a 60fps Retina waveform player, capturing `@ MM:SS` timestamped mix notes synchronized into each song's version history, and exposing an optional read-only `/v1` local REST API.
 
 ---
 
 ## Key Capabilities
+
+- **Songstats Dual Connection, Custom Statuses, Plain-English UX & Standalone Engine (`v1.1.0`)**: Fixes Songstats account OAuth login (`resource` parameter per RFC 8707) alongside native Songstats Enterprise REST API key lookups (`songstats_rest.py`); adds full customizable workflow stages & colors (`statuses.py`, `status_editor_ui.js`) with safe track reassignment and dynamic Demo/Release-Date role mapping; bundles native `.als` musical diffing, save auto-backups, and Finder color tagging (`als_standalone.py`) so Studio Vault works completely standalone without external skills; splits Home into 4 plain-English cards (separating **Share Unsigned Demos** from **Find Release Info & Links**); moves API, database, timing, and log diagnostics into an **Advanced** Settings tab; and provides everyday-language `?` helpers across every screen.
 
 - **Local Read-Only `/v1` REST API & Headless `--api-only` Mode (`v1.0.0`)**: Exposes `http://127.0.0.1:48770/v1` and `/v1/openapi.json` (OpenAPI 3.1.0) while Studio Vault is running—or standalone via `--api-only`—backed by `GET`/`HEAD`-only HTTP enforcement (`405` on writes), browser `Origin`/`Host` blocking (`403`), optional Keychain Bearer tokens, and SQLite `PRAGMA query_only = ON`.
 - **Deep Plugin Health Scanner & Drawer Header Folder Rename (`v0.7.2`)**: Recursively inspects macOS AU (`.component` `Info.plist` FourCC `AudioComponents`), VST3 (`moduleinfo.json` 32-hex CIDs), VST, and read-only `Live-plugins-*.db` catalogs without slow `auval`; scans plugins across arbitrarily nested Ableton Racks; auto-refreshes stale pre-`v0.7.2` critical plugin caches; renders `Name [FORMAT]`, cross-format availability hints, and collapsible installed plugin chips (`git_and_doctor.js`); and surfaces a 1-click **`Rename Folder…`** button in the Drawer Header whenever a dedicated song folder differs from its `Title`.
@@ -141,3 +143,4 @@ NOTARY_PROFILE="<KEYCHAIN_NOTARY_PROFILE>" \
 - Title/folder rename sync, `.als` `Vxx`/lock, external bounce watch & zebra shading archive (`v0.7.1`): [docs/plans/archive/09_rename_sync_and_zebra_shading.md](./docs/plans/archive/09_rename_sync_and_zebra_shading.md)
 - Deep AU/VST3/VST plugin health scanner & Drawer Header folder rename shortcut (`v0.7.2`): [docs/plans/archive/10_doctor_plugins_and_folder_rename_ux.md](./docs/plans/archive/10_doctor_plugins_and_folder_rename_ux.md)
 - Local Read-Only `/v1` REST API, OpenAPI 3.1.0 & `--api-only` mode (`v1.0.0`): [docs/plans/archive/11_v1_local_readonly_api.md](./docs/plans/archive/11_v1_local_readonly_api.md)
+- Songstats OAuth+REST, Custom Statuses, Standalone Engine & Plain-English UX (`v1.1.0`): [docs/plans/archive/12_v1_1_statuses_standalone_and_ux.md](./docs/plans/archive/12_v1_1_statuses_standalone_and_ux.md)

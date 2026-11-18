@@ -7,7 +7,7 @@ import { Bus } from "./bus.js";
 import { applyFilters, formatTypeLabel } from "./filters.js";
 import { closeMixLauncherPopover, openAlsOrMixPicker } from "./mix_launcher.js";
 import { playProjectBounce, togglePlayPause } from "./player.js";
-import { S, statusMeta } from "./state.js";
+import { S, effectiveStatuses, statusMeta } from "./state.js";
 import { toast } from "./toasts.js";
 
 let draggedProjectId = null;
@@ -185,7 +185,8 @@ function buildProjectCard(p) {
 }
 
 function renderKanbanBoard(host) {
-  const allCols = S.staticDefaults?.status_lifecycle?.length ? S.staticDefaults.status_lifecycle : [{ key: "wip", label: "WIP", color: "#F7C948" }];
+  const active = effectiveStatuses();
+  const allCols = active.length ? active : [{ key: "wip", label: "WIP", color: "#F7C948" }];
   const visCols = S.filters?.statuses?.length ? allCols.filter((c) => S.filters.statuses.includes(c.key)) : allCols;
   const cols = visCols.length ? visCols : allCols;
   const grouped = new Map(cols.map((c) => [c.key, []]));
@@ -228,7 +229,7 @@ function renderTableView(host) {
     host.appendChild(el("div", { className: "empty-state", style: { margin: "16px" } }, "No studio projects match the active filters."));
     return;
   }
-  const lifecycle = S.staticDefaults?.status_lifecycle || [];
+  const lifecycle = effectiveStatuses();
   const rows = S.filteredProjects.map((p) => {
     const isPlaying = S.player.projectId === p.project_id && S.player.playing;
     const statusSel = el("select", {

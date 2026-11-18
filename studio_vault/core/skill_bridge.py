@@ -16,7 +16,9 @@ from pathlib import Path
 from typing import Any, Callable
 
 from studio_vault.config.paths import expand_path, sanitize_tilde, write_json_atomic
-from studio_vault.config.settings import AppSettings, load_static_defaults
+from studio_vault.config.settings import AppSettings
+from studio_vault.config.statuses import effective_status_lifecycle, resolve_status_key
+from studio_vault.core.als_standalone import commit_saved_als_standalone, set_finder_color_tag
 
 logger = logging.getLogger("studio_vault.core")
 
@@ -164,15 +166,18 @@ class SkillBridge:
         return hier
 
     def set_finder_tags(self, song_folder: str | Path, project_dir: str | Path, status_key: str) -> None:
-        norm_status, mu, pm = self.normalize_status(status_key), self.get_lib("macos_utils"), self.get_lib("project_meta")
-        if mu is None or pm is None:
-            return
+        cfg = self._settings_fn()
+        norm_status = self.normalize_status(status_key)
+        lifecycle = effective_status_lifecycle(cfg)
+        entry = next((s for s in lifecycle if s["key"].lower() == norm_status.lower()), None)
+        tag_label = str((entry or {}).get("label") or norm_status)
+        finder_tag = str((entry or {}).get("finder_tag") or "Gray")
         s_path, p_path = expand_path(song_folder), expand_path(project_dir)
         try:
             if p_path.exists():
-                mu.set_macos_finder_tag(str(p_path), norm_status, pm.STATUS_MAP)
+                set_finder_color_tag(p_path, tag_label, finder_tag)
             if s_path.exists() and s_path != p_path:
-                mu.set_macos_finder_tag(str(s_path), norm_status, pm.STATUS_MAP)
+                set_finder_color_tag(s_path, tag_label, finder_tag)
         except (OSError, subprocess.SubprocessError) as exc:
             logger.debug("Finder tag update skipped for %s: %s", sanitize_tilde(p_path), sanitize_tilde(str(exc)))
 
@@ -258,6 +263,7 @@ class SkillBridge:
             subprocess.run(["git", "init", "-b", "main"], cwd=p_parent, capture_output=True, check=True)
             ensure_git_identity(p_parent)
             _, data = self.sync_project_metadata(p_proj)
+            self.set_finder_tags(p_parent, p_proj, str(data.get("status") or "spark"))
             subprocess.run(["git", "add", "."], cwd=p_parent, capture_output=True, check=True)
             subprocess.run(["git", "commit", "-m", f"checkpoint({data.get('title', 'Project')}): Initial track repository setup"], cwd=p_parent, capture_output=True, check=True)
             return True
@@ -268,7 +274,9 @@ class SkillBridge:
     def commit_saved_als(self, als_path: str | Path) -> bool:
         target, ac = str(expand_path(als_path)), self.get_lib("als_autocommit")
         try:
-            return bool(ac.commit_saved_als(target, author_name="Studio Vault", author_email="vault@local")) if ac is not None else False
+            if ac is not None:
+                return bool(ac.commit_saved_als(target, author_name="Studio Vault", author_email="vault@local"))
+            return bool(commit_saved_als_standalone(target, self))
         except (OSError, subprocess.SubprocessError, ValueError, gzip.BadGzipFile, ET.ParseError) as exc:
             logger.warning("commit_saved_als failed on %s: %s", sanitize_tilde(target), sanitize_tilde(str(exc)))
             return False
@@ -283,15 +291,18 @@ class SkillBridge:
         return "Self-Released" if any(low == a or a in low for a in _LABEL_ALIASES) else raw
 
     def normalize_status(self, status: str) -> str:
-        raw = (status or "").strip().lower()
+        raw, cfg = (status or "").strip().lower(), self._settings_fn()
+        lifecycle = effective_status_lifecycle(cfg)
+        fallback = lifecycle[0]["key"] if lifecycle else "spark"
         if not raw:
-            return "spark"
-        pm = self.get_lib("project_meta")
-        if pm is not None and pm.normalize_status(raw):
-            return str(pm.normalize_status(raw))
-        if raw in {item["key"] for item in load_static_defaults().get("status_lifecycle", [])}:
-            return raw
-        return next((canon for canon, aliases in _STATUS_ALIASES.items() if raw == canon or raw in aliases), "spark")
+            return fallback
+        if resolved := resolve_status_key(raw, cfg, _STATUS_ALIASES):
+            return resolved
+        if not getattr(cfg, "status_lifecycle", None):
+            pm = self.get_lib("project_meta")
+            if pm is not None and pm.normalize_status(raw):
+                return str(pm.normalize_status(raw))
+        return fallback
 
     def launchd_status(self) -> dict[str, Any]:
         dm = self.get_lib("daemon_manager")

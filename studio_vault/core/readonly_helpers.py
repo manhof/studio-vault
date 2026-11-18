@@ -145,7 +145,8 @@ def build_stats_payload(storage: Any, settings_getter: Callable[[], AppSettings]
     })
 
 
-def build_projects_page(storage: Any, q: dict[str, list[str]]) -> dict[str, Any]:
+def build_projects_page(storage: Any, q: dict[str, list[str]], settings: Any = None) -> dict[str, Any]:
+    eff_cfg = settings if settings is not None else (storage.get_settings() if hasattr(storage, "get_settings") else None)
     raw_mode = qstr(q, "collab_mode").lower()
     collabs = qcsv(q, "collaborator", "collaborators")
     if raw_mode == "solo" and not collabs:
@@ -170,7 +171,7 @@ def build_projects_page(storage: Any, q: dict[str, list[str]]) -> dict[str, Any]
         and (not genre_q or genre_q in (c.genre or "").lower())
         and (not cam_q or (c.camelot or "").upper() == cam_q)
         and (not health_set or c.health_status.lower() in health_set)
-        and (signed_only is None or is_signed_status(c.status) == signed_only)
+        and (signed_only is None or is_signed_status(c.status, eff_cfg) == signed_only)
         and (has_art is None or c.has_artwork == has_art)
         and (bpm_min is None or (c.bpm is not None and c.bpm >= bpm_min))
         and (bpm_max is None or (c.bpm is not None and c.bpm <= bpm_max))
@@ -220,16 +221,17 @@ def build_feedback_payload(storage: Any, q: dict[str, list[str]]) -> dict[str, A
     return sanitize_wire({"markers": markers, "notes": notes, "marker_count": len(markers), "note_count": len(notes)})
 
 
-def build_releases_page(storage: Any, q: dict[str, list[str]]) -> dict[str, Any]:
+def build_releases_page(storage: Any, q: dict[str, list[str]], settings: Any = None) -> dict[str, Any]:
+    eff_cfg = settings if settings is not None else (storage.get_settings() if hasattr(storage, "get_settings") else None)
     text_q, label_q, isrc_q, signed_only = qstr(q, "q", "search").lower(), qstr(q, "label").lower(), qstr(q, "isrc").lower(), qbool(q, "signed_only")
     cards = {c.project_id: c for c in storage.list_project_cards()}
     items: list[dict[str, Any]] = []
     for row in storage.list_raw_project_rows():
         pid = str(row["project_id"])
-        if not (card := cards.get(pid)) or (signed_only is not None and is_signed_status(card.status) != signed_only):
+        if not (card := cards.get(pid)) or (signed_only is not None and is_signed_status(card.status, eff_cfg) != signed_only):
             continue
         rel = dict(row["release"])
-        rel["release_date"] = sanitize_release_date_for_status(card.status, rel.get("release_date"))
+        rel["release_date"] = sanitize_release_date_for_status(card.status, rel.get("release_date"), eff_cfg)
         rel["links"] = normalize_links_dict(rel.get("links"))
         rel["soundcloud_links"] = extract_soundcloud_links(rel)
         if label_q and label_q not in str(rel.get("label") or "").lower():

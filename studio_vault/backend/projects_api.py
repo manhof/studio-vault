@@ -126,7 +126,7 @@ class ProjectsApiMixin:
             als_name = str(row.get("als_file") or "").strip() or (versions[0].filename if versions else "")
             active_als_tilde = sanitize_tilde(Path(str(row["project_dir"])) / os.path.basename(als_name)) if als_name else ""
         rel_clean = _sanitize_nested(dict(row["release"]))
-        rel_clean["release_date"] = sanitize_release_date_for_status(row.get("status"), rel_clean.get("release_date"))
+        rel_clean["release_date"] = sanitize_release_date_for_status(row.get("status"), rel_clean.get("release_date"), self._settings)
         rel_clean["links"] = normalize_links_dict(rel_clean.get("links"))
         rel_clean["soundcloud_links"] = extract_soundcloud_links(rel_clean)
 
@@ -186,24 +186,24 @@ class ProjectsApiMixin:
         return res
 
     def api_clean_release_dates(self, dry_run: bool = False, clear_bootleg_dates: bool = True) -> dict[str, Any]:
-        res = clean_library_release_dates(self.storage, self.git_queue, dry_run=bool(dry_run), clear_bootleg_dates=bool(clear_bootleg_dates))
+        res = clean_library_release_dates(self.storage, self.git_queue, dry_run=bool(dry_run), clear_bootleg_dates=bool(clear_bootleg_dates), settings=self._settings)
         if not dry_run and res["updated_count"]:
             self.push_notice("ok", "Release Dates Cleaned", f"Cleared {res['updated_count']} invalid release date(s).")  # type: ignore[attr-defined]
         return res
 
     def api_clear_release_date(self, project_id: str, field: str = "release_date", restore_value: str | None = None) -> dict[str, Any]:
-        res = clear_project_date_field(self.storage, self.git_queue, project_id, field=field, restore_value=restore_value)
+        res = clear_project_date_field(self.storage, self.git_queue, project_id, field=field, restore_value=restore_value, settings=self._settings)
         return {**res, "card": self._card_for_project(project_id), "detail": self.api_get_project_detail(project_id)}
 
     def api_update_project_status(self, project_id: str, status: str, note: str | None = None) -> ProjectCardSummary:
         if (row := self.storage.get_project_row(project_id)) is None:
             raise KeyError(f"Project not found: {project_id}")
         norm_status = self.skill_bridge.normalize_status(status)
-        had_rel = bool(not is_signed_status(norm_status) and isinstance(row.get("release"), dict) and row["release"].get("release_date"))
+        had_rel = bool(not is_signed_status(norm_status, self._settings) and isinstance(row.get("release"), dict) and row["release"].get("release_date"))
 
         def _set_status(d: dict[str, Any]) -> None:
             d["status"] = norm_status
-            if not is_signed_status(norm_status) and isinstance(d.get("release"), dict) and d["release"].get("release_date"):
+            if not is_signed_status(norm_status, self._settings) and isinstance(d.get("release"), dict) and d["release"].get("release_date"):
                 d["release"] = {**d["release"], "release_date": None}
 
         status_note = f"{note or f'Status -> {norm_status}'} (cleared unsigned release date)" if had_rel else (note or f"Status -> {norm_status}")
@@ -266,7 +266,7 @@ class ProjectsApiMixin:
                     rel["soundcloud_links"] = sc_all
                 else:
                     rel.pop("soundcloud_links", None)
-            rel["release_date"] = sanitize_release_date_for_status(eff_status, rel.get("release_date"))
+            rel["release_date"] = sanitize_release_date_for_status(eff_status, rel.get("release_date"), self._settings)
             data["release"] = rel
 
             if isinstance(patch.get("mastering"), dict):

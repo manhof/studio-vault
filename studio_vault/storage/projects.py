@@ -248,7 +248,7 @@ class ProjectStorageMixin:
                 project_type=str(r["project_type"] or "original"), status=status_str,
                 bpm=norm.bpm, scale=norm.scale, camelot=norm.camelot, genre=r["genre"] or rel_d.get("genre"),
                 album=rel_d.get("album"), label=rel_d.get("label"),
-                release_date=sanitize_release_date_for_status(status_str, rel_d.get("release_date")),
+                release_date=sanitize_release_date_for_status(status_str, rel_d.get("release_date"), cfg),
                 bounce_date=r["bounce_date"], active_als=r["als_file"], iteration=r["iteration"], engine=r["engine"],
                 mix_count=mix_count, bounce_count=int(r["bounce_count"] or 0), primary_bounce_id=r["primary_bounce_id"],
                 has_artwork=bool((isinstance(art, dict) and art.get("file")) or r["has_thumb"]),

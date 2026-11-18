@@ -8,6 +8,7 @@ from typing import Any
 from urllib import error as url_err
 
 from studio_vault.config.paths import sanitize_tilde
+from studio_vault.config.statuses import effective_signed_statuses
 from studio_vault.core.release_enricher import batch_enrich_released_projects
 from studio_vault.core.store_connectors import KeychainSecrets
 
@@ -72,7 +73,11 @@ class BatchLookupJobManager:
         repair_polluted: bool = True,
     ) -> dict[str, Any]:
         """Start an asynchronous batch lookup job and return its initial job metadata immediately."""
-        allowed = {"signed/released", "signed/unreleased"} if include_unreleased else {"signed/released"}
+        cfg = skill_bridge.settings() if skill_bridge is not None and callable(getattr(skill_bridge, "settings", None)) else (
+            storage.get_settings() if hasattr(storage, "get_settings") else None
+        )
+        signed_all = effective_signed_statuses(cfg)
+        allowed = signed_all if include_unreleased else ((signed_all - {"signed/unreleased"}) or signed_all)
         id_filter = set(project_ids) if project_ids is not None else None
         total = sum(1 for r in storage.list_raw_project_rows() if str(r.get("status") or "").strip().lower() in allowed and (id_filter is None or r["project_id"] in id_filter))
         job_id, cancel_ev, creds = uuid.uuid4().hex[:12], threading.Event(), KeychainSecrets.credentials_status()

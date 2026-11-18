@@ -8,7 +8,7 @@ import { Bus } from "./bus.js";
 import { helpTip } from "./help_tips.js";
 import { createStoreLinkRow, createTrackReleaseLookupBar, formatLinkLabel } from "./release_lookup_ui.js";
 import { createArtworkUrlRow, createFolderRenameRow, createMultiSoundCloudEditor } from "./songstats_and_art_ui.js";
-import { S } from "./state.js";
+import { S, isSignedStatus } from "./state.js";
 import { toast } from "./toasts.js";
 
 const CAMELOT_FALLBACK = {
@@ -139,16 +139,15 @@ export function renderMetadataTab(container, detail) {
     return { inp, row: el("div", { className: "date-input-row" }, [inp, clr]) };
   };
 
-  const signedList = S.staticDefaults?.signed_statuses?.length ? S.staticDefaults.signed_statuses : ["signed/unreleased", "signed/released"];
-  const isSigned = new Set(signedList.map((s) => String(s).toLowerCase())).has(String(detail.status || "").toLowerCase());
+  const isSigned = isSignedStatus(detail.status);
 
   const genreIn = el("input", { type: "text", className: "text-input", value: detail.genre || rel.genre || "" });
   const { inp: bounceDateIn, row: bounceDateRow } = makeDateRow("bounce_date", detail.bounce_date, true, "Bounce date cleared");
 
-  const labelIn = el("input", { type: "text", className: "text-input", value: rel.label || "", placeholder: "Auto-normalized on save" });
+  const labelIn = el("input", { type: "text", className: "text-input", value: rel.label || "", placeholder: "Cleaned automatically on save" });
   const albumIn = el("input", { type: "text", className: "text-input", value: rel.album || "" });
   const { inp: relDateIn, row: relDateRow } = makeDateRow("release_date", rel.release_date, isSigned, "Release date cleared");
-  const relDateBadge = !isSigned ? el("span", { className: "chip mono" }, "Signed tracks only") : null;
+  const relDateBadge = !isSigned ? el("span", { className: "chip mono" }, "Signed / Released only") : null;
   const catNumIn = el("input", { type: "text", className: "text-input mono", value: rel.catalog_number || "" });
   const isrcIn = el("input", { type: "text", className: "text-input mono", value: rel.isrc || "" });
   const upcIn = el("input", { type: "text", className: "text-input mono", value: rel.upc || "" });
@@ -306,7 +305,7 @@ export function renderMetadataTab(container, detail) {
       fieldWrap("Mastering Spec Notes", mNotesIn),
     ]),
     el("div", { className: "sticky-save-bar" }, [
-      el("button", { type: "submit", className: "primary-btn" }, "Save Metadata to project.json"),
+      el("button", { type: "submit", className: "primary-btn" }, "Save Track Info"),
     ]),
   ]));
 }

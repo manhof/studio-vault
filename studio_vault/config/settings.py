@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from studio_vault.config.paths import bundle_dir, expand_path, sanitize_tilde
+from studio_vault.config.statuses import normalize_status_lifecycle
 
 logger = logging.getLogger("studio_vault.config")
 
@@ -133,6 +134,7 @@ class AppSettings:
     local_api_require_token: bool = False
     custom_colors: dict[str, str] = field(default_factory=dict)
     status_colors: dict[str, str] = field(default_factory=dict)
+    status_lifecycle: list[dict[str, str]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         raw = asdict(self)
@@ -154,11 +156,15 @@ class AppSettings:
         for key in merged:
             if key in payload and payload[key] is not None:
                 merged[key] = payload[key]
+        default_lifecycle = load_static_defaults().get("status_lifecycle", [])
+        custom_lifecycle = normalize_status_lifecycle(merged.get("status_lifecycle"), default_lifecycle)
+        active_lifecycle = custom_lifecycle or default_lifecycle
         status_keys = {
             str(item.get("key"))
-            for item in load_static_defaults().get("status_lifecycle", [])
+            for item in active_lifecycle
             if isinstance(item, dict) and item.get("key")
         }
+        status_keys_lower = status_keys | {k.lower() for k in status_keys}
         try:
             font_px = max(12, min(22, int(round(float(merged.get("base_font_px", 16))))))
         except (TypeError, ValueError):
@@ -216,7 +222,8 @@ class AppSettings:
             local_api_port=_clean_api_port(merged.get("local_api_port", seeded.local_api_port), default=seeded.local_api_port),
             local_api_require_token=bool(merged.get("local_api_require_token", False)),
             custom_colors=_clean_hex_map(merged.get("custom_colors"), _CUSTOM_COLOR_KEYS),
-            status_colors=_clean_hex_map(merged.get("status_colors"), status_keys or None),
+            status_colors=_clean_hex_map(merged.get("status_colors"), status_keys_lower or None),
+            status_lifecycle=custom_lifecycle,
         )
 
 

@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from studio_vault.config.paths import sanitize_tilde
+from studio_vault.core.als_standalone import compare_snapshots as _standalone_compare, parse_als_snapshot as _standalone_parse_snapshot
 from studio_vault.core.release_and_mixes import resolve_als_disk_map
 from studio_vault.core.skill_bridge import SkillBridge, ensure_git_identity
 from studio_vault.storage.json_sync import ProjectJsonSync
@@ -43,42 +44,6 @@ def _extract_bullets(body: str) -> tuple[str, ...]:
             if clean:
                 out.append(sanitize_tilde(clean))
     return tuple(out)
-
-
-def _fallback_parse_snapshot(root: ET.Element) -> dict[str, Any]:
-    snap: dict[str, Any] = {"tempo": None, "scale": "", "engine": root.attrib.get("Creator", "Ableton Live"), "master_devices": [], "tracks": {}}
-    liveset = root.find("LiveSet")
-    if liveset is None:
-        return snap
-    main_track = liveset.find("MainTrack") or liveset.find("MasterTrack")
-    if main_track is not None:
-        tempo_el = main_track.find(".//Tempo/Manual")
-        if tempo_el is not None and tempo_el.attrib.get("Value"):
-            try:
-                snap["tempo"] = round(float(tempo_el.attrib["Value"]), 1)
-            except ValueError:
-                pass
-        snap["master_devices"] = [d.tag for d in main_track.findall("./DeviceChain/DeviceChain/Devices/*")]
-    for tr in liveset.findall("./Tracks/*"):
-        name_el = tr.find("./Name/EffectiveName")
-        t_name = name_el.attrib.get("Value", "Unnamed") if name_el is not None else "Unnamed"
-        snap["tracks"][t_name] = {
-            "type": tr.tag, "devices": [d.tag for d in tr.findall("./DeviceChain/DeviceChain/Devices/*")],
-            "device_buffers": {}, "vol_db": 0.0, "pan": "0", "muted": False, "solo": False,
-            "clips_count": len(tr.findall(".//ArrangerAutomation/Events/*")),
-            "automation_count": len(tr.findall(".//AutomationEnvelope")),
-        }
-    return snap
-
-
-def _fallback_compare(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
-    bullets: list[str] = []
-    if old.get("tempo") and new.get("tempo") and old["tempo"] != new["tempo"]:
-        bullets.append(f"Tempo: {old['tempo']} BPM -> {new['tempo']} BPM")
-    old_t, new_t = old.get("tracks", {}), new.get("tracks", {})
-    bullets.extend(f"Added track '{n}'" for n in new_t if n not in old_t)
-    bullets.extend(f"Deleted track '{n}'" for n in old_t if n not in new_t)
-    return bullets
 
 
 class GitTimelineService:
@@ -181,7 +146,7 @@ class GitTimelineService:
 
     def _read_snapshot(self, git_dir: Path | None, als_path: Path, rev: str) -> dict[str, Any] | None:
         als_core = self._skill_bridge.get_lib("als_core")
-        parse_fn = als_core.parse_als_snapshot if als_core is not None else _fallback_parse_snapshot
+        parse_fn = als_core.parse_als_snapshot if als_core is not None else _standalone_parse_snapshot
         try:
             if rev.upper() in ("WORKTREE", "DISK", ""):
                 if not als_path.is_file():
@@ -224,7 +189,7 @@ class GitTimelineService:
         status = "initial_commit" if loaded_old is None else "modified"
 
         als_core = self._skill_bridge.get_lib("als_core")
-        bullets = list((als_core.compare_snapshots if als_core is not None else _fallback_compare)(snap_old, snap_new))
+        bullets = list((als_core.compare_snapshots if als_core is not None else _standalone_compare)(snap_old, snap_new))
         if status == "modified" and not bullets:
             status = "unchanged"
 

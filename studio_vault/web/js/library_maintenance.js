@@ -118,21 +118,21 @@ export function renderMaintenanceActions() {
       type: "button",
       className: "ghost-btn small-btn",
       onClick: openNormalizeCreditsModal,
-    }, "Preview & Sync Normalized Credits to project.json"),
+    }, "Clean Up Artist & Collaborator Names"),
     el("button", {
       type: "button",
       className: "ghost-btn small-btn",
       onClick: openCleanReleaseDatesModal,
-    }, "Preview & Clean Invalid / Auto-Pulled Release Dates"),
+    }, "Clean Up Extra Release Dates"),
     el("button", {
       type: "button",
       className: "ghost-btn small-btn",
       onClick: openBatchReleaseLookupModal,
-    }, "Batch Pull Release Info (Released Tracks)"),
+    }, "Find Release Info & Links"),
     el("button", {
       type: "button",
       className: "ghost-btn small-btn",
       onClick: () => openCombineDuplicatesModal(),
-    }, "Combine Duplicate Tracks..."),
+    }, "Combine Duplicate Song Folders..."),
   ]);
 }

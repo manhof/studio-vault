@@ -10,6 +10,7 @@ from typing import Any
 from studio_vault import APP_NAME, __version__
 from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.config.settings import AppSettings, load_static_defaults
+from studio_vault.config.statuses import effective_status_lifecycle
 from studio_vault.core.activity_summary import build_latest_change
 from studio_vault.core.credit_normalizer import resolve_project_als_path
 from studio_vault.core.doctor_service import DoctorService
@@ -86,13 +87,7 @@ class ReadOnlyVaultService:
 
     def get_taxonomy(self) -> dict[str, Any]:
         defs, cfg = load_static_defaults(), self._settings_getter()
-        statuses = []
-        for item in defs.get("status_lifecycle", []):
-            if isinstance(item, dict) and item.get("key"):
-                entry = dict(item)
-                if custom_col := (cfg.status_colors or {}).get(str(entry["key"])):
-                    entry["color"] = custom_col
-                statuses.append(entry)
+        statuses = effective_status_lifecycle(cfg)
         return {
             "status_lifecycle": statuses, "project_types": list(defs.get("project_types", [])),
             "master_types": list(defs.get("master_types", [])), "mix_cut_options": list(defs.get("mix_cut_options", [])),
@@ -102,7 +97,7 @@ class ReadOnlyVaultService:
         }
 
     def list_projects(self, q: dict[str, list[str]]) -> dict[str, Any]:
-        return build_projects_page(self.storage, q)
+        return build_projects_page(self.storage, q, self._settings_getter())
 
     def get_project_detail(self, project_id: str) -> dict[str, Any]:
         row, card = self._require_project_row(project_id), self._card_for(project_id)
@@ -113,8 +108,9 @@ class ReadOnlyVaultService:
         except (FileNotFoundError, KeyError, OSError):
             als_name = str(row.get("als_file") or "").strip() or (versions[0].filename if versions else "")
             als_tilde = sanitize_tilde(Path(str(row["project_dir"])) / os.path.basename(als_name)) if als_name else ""
+        cfg = self._settings_getter()
         rel = dict(row["release"])
-        rel["release_date"] = sanitize_release_date_for_status(row.get("status"), rel.get("release_date"))
+        rel["release_date"] = sanitize_release_date_for_status(row.get("status"), rel.get("release_date"), cfg)
         rel["links"] = normalize_links_dict(rel.get("links"))
         rel["soundcloud_links"] = extract_soundcloud_links(rel)
         meta = {
@@ -238,7 +234,7 @@ class ReadOnlyVaultService:
         return build_feedback_payload(self.storage, q)
 
     def list_releases(self, q: dict[str, list[str]]) -> dict[str, Any]:
-        return build_releases_page(self.storage, q)
+        return build_releases_page(self.storage, q, self._settings_getter())
 
 
 __all__ = ["ReadOnlyVaultService", "open_readonly_storage", "sanitize_wire"]

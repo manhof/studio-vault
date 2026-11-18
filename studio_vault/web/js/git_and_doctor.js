@@ -65,7 +65,7 @@ export function renderGitTab(container, detail) {
   const commits = detail.commits || [];
   const versions = detail.versions || [];
 
-  const msgIn = el("input", { type: "text", className: "text-input", placeholder: "Checkpoint note (e.g. Locked kick + bass balance)..." });
+  const msgIn = el("input", { type: "text", className: "text-input", placeholder: "Note about this version (e.g. Fixed kick & bass)..." });
   const commitForm = el("form", {
     className: "inline-form",
     onSubmit: async (ev) => {
@@ -73,34 +73,34 @@ export function renderGitTab(container, detail) {
       try {
         const res = await api("git_commit_now", { project_id: projectId, message: msgIn.value.trim() || "Session checkpoint" });
         msgIn.value = "";
-        toast(res.noop ? "Working tree already clean" : `Committed: ${res.subject}`, { kind: "ok" });
+        toast(res.noop ? "No new edits since last saved version" : `Saved: ${res.subject}`, { kind: "ok" });
         Bus.emit("project:refresh", { projectId });
       } catch (err) { toast(err.message, { kind: "error" }); }
     },
   }, [
     msgIn,
-    el("button", { type: "submit", className: "primary-btn small-btn" }, "Commit Checkpoint"),
+    el("button", { type: "submit", className: "primary-btn small-btn" }, "Save Version Now"),
     el("button", {
       type: "button", className: "ghost-btn small-btn",
       onClick: async () => {
-        const brIn = el("input", { type: "text", className: "text-input mono", placeholder: "exp/club-arrangement" });
+        const brIn = el("input", { type: "text", className: "text-input mono", placeholder: "club-arrangement-idea" });
         const ok = await modal({
-          title: "Create Experiment Branch",
-          body: el("div", { className: "form-stack" }, [el("p", { className: "muted-meta" }, "Creates and switches to an isolated Git branch for safe experiments."), brIn]),
-          buttons: [{ label: "Cancel", value: false }, { label: "Create Branch", value: true, primary: true }],
+          title: "Create Safe Experiment Copy",
+          body: el("div", { className: "form-stack" }, [el("p", { className: "muted-meta" }, "Creates a safe side copy of this project so you can try new ideas without losing your main mix."), brIn]),
+          buttons: [{ label: "Cancel", value: false }, { label: "Create Copy", value: true, primary: true }],
         });
         if (!ok || !brIn.value.trim()) return;
         try {
           const res = await api("git_experiment_branch", { project_id: projectId, branch_name: brIn.value.trim() });
-          toast(`Switched to branch ${res.branch}`, { kind: "ok" });
+          toast(`Switched to version "${res.branch}"`, { kind: "ok" });
           Bus.emit("project:refresh", { projectId });
         } catch (err) { toast(err.message, { kind: "error" }); }
       },
-    }, "Create Experiment Branch"),
+    }, "Try Separate Idea"),
   ]);
 
   const revOptions = (defaultVal, includeWorktree) => {
-    const base = includeWorktree ? [["WORKTREE", "WORKTREE (On Disk)"], ["HEAD", "HEAD"]] : [["HEAD~1", "HEAD~1 (Previous)"], ["HEAD", "HEAD"]];
+    const base = includeWorktree ? [["WORKTREE", "Current File on Disk"], ["HEAD", "Latest Saved"]] : [["HEAD~1", "Previous Saved"], ["HEAD", "Latest Saved"]];
     for (const c of commits) base.push([c.commit_hash, `${c.short_hash} — ${c.subject.slice(0, 36)}`]);
     return base.map(([val, label]) => el("option", { value: val, selected: val === defaultVal }, label));
   };
@@ -178,10 +178,10 @@ export function renderGitTab(container, detail) {
     : [el("p", { className: "empty-hint" }, "No Git commits recorded for this project yet.")];
 
   container.appendChild(el("div", { className: "drawer-stack" }, [
-    el("section", { className: "panel-section" }, [el("h3", {}, "Manual Checkpoint & Branching"), commitForm]),
+    el("section", { className: "panel-section" }, [el("h3", {}, "Save Version & Try Ideas"), commitForm]),
     el("section", { className: "panel-section" }, [
       el("div", { className: "section-header" }, [
-        el("h3", { className: "field-caption" }, ["Semantic .als Diff Inspector", helpTip("git_diff_section")]),
+        el("h3", { className: "field-caption" }, ["Compare Ableton Versions", helpTip("git_diff_section")]),
       ]),
       el("div", { className: "inline-form" }, [
         alsSel, oldSel, el("span", { className: "muted-meta" }, "vs"), newSel,
@@ -190,7 +190,7 @@ export function renderGitTab(container, detail) {
       diffHost,
     ]),
     el("section", { className: "panel-section" }, [
-      el("h3", {}, `Commit Timeline (${commits.length})`),
+      el("h3", {}, `Saved Version History (${commits.length})`),
       el("div", { className: "timeline-list" }, commitRows),
     ]),
   ]));
@@ -254,14 +254,14 @@ export function renderDoctorSection(projectId, detail) {
       try {
         const rep = await api("doctor_check", { project_id: projectId });
         renderDoctorBody(doctorHost, rep);
-        toast(`Health scan: ${(rep.status || "healthy").toUpperCase()}`, { kind: "ok" });
+        toast(`Project health check: ${(rep.status || "healthy").toUpperCase()}`, { kind: "ok" });
         Bus.emit("project:refresh", { projectId });
       } catch (err) { toast(err.message, { kind: "error" }); }
-      finally { scanBtn.disabled = false; scanBtn.textContent = "Run Health Scan"; }
+      finally { scanBtn.disabled = false; scanBtn.textContent = "Check Samples & Plugins"; }
     },
-  }, "Run Health Scan");
+  }, "Check Samples & Plugins");
   return el("section", { className: "panel-section" }, [
-    el("div", { className: "section-header" }, [el("h3", {}, "Project Health (Doctor)"), scanBtn]),
+    el("div", { className: "section-header" }, [el("h3", { className: "field-caption" }, ["Project Health Check", helpTip("doctor_section")]), scanBtn]),
     doctorHost,
   ]);
 }

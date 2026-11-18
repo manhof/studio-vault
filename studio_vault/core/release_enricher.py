@@ -9,10 +9,12 @@ from typing import Any
 from urllib import error as url_err, parse as url_parse
 from studio_vault.config.paths import sanitize_tilde
 from studio_vault.config.settings import AppSettings
+from studio_vault.config.statuses import effective_signed_statuses
 from studio_vault.core.catalog_audit import BOOTLEG_TYPES, COMMERCIAL_LINK_KEYS, _extract_apple_id, audit_project_pollution, is_protected_artwork, prefetch_link_ownership_map
 from studio_vault.core.credit_normalizer import infer_primary_artist_from_rows, normalize_project_credits
 from studio_vault.core.release_and_mixes import is_signed_status, should_allow_lookup_release_date
-from studio_vault.core.songstats_mcp import SongstatsMcpClient, is_songstats_configured, lookup_project_via_songstats
+from studio_vault.core.songstats_mcp import SongstatsMcpClient, is_songstats_configured
+from studio_vault.core.songstats_rest import lookup_songstats_unified
 from studio_vault.core.store_connectors import KeychainSecrets, _match_artist_or_remix, artist_matches_studio, clean_sc_track_title, clean_search_title, clean_store_url, expand_smart_link_urls, extract_soundcloud_links, fetch_bandcamp_catalog_index, fetch_soundcloud_catalog_index, infer_profile_urls, inspect_bandcamp_release_url, is_download_gate_url, is_polluted_store_link, normalize_links_dict, normalize_soundcloud_links, query_apple_and_deezer, query_discogs_mb_traxsource, query_spotify_track, titles_match_strict
 from studio_vault.storage.json_sync import ProjectJsonSync
 
@@ -120,7 +122,7 @@ def _gather_multi_store(
     bad_links, distrust = set(audit.get("bad_links") or ()), bool(audit.get("distrust_meta"))
     ex_isrc_safe = None if distrust else (str(existing_rel.get("isrc") or "").strip() or None)
     if not is_bootleg and is_songstats_configured() and not _cancelled(cancel_event):
-        if ss := lookup_project_via_songstats(songstats_client or SongstatsMcpClient(), clean_title, studio_primary, match_aliases, orig_artist=orig_artist, isrc=ex_isrc_safe, spotify_url=(None if "spotify" in bad_links else existing_links.get("spotify"))):
+        if ss := lookup_songstats_unified(songstats_client, clean_title, studio_primary, match_aliases, orig_artist=orig_artist, isrc=ex_isrc_safe, spotify_url=(None if "spotify" in bad_links else existing_links.get("spotify"))):
             catalog_date = _merge_chunk(links, meta, sources, ss, catalog_date, is_catalog=True, is_bootleg=False)
             sc_links_found.extend(str(u) for u in (ss.get("soundcloud_links") or ()) if u)
     sc_matches = _match_sc_catalog(sc_idx or (), clean_title, query_title, studio_primary, match_aliases, orig_artist, str(existing_rel.get("label") or ""), str(existing_rel.get("album") or ""), is_bootleg=is_bootleg)
@@ -153,9 +155,9 @@ def _gather_multi_store(
     found = bool(sources or any(links.values()) or any(meta.values()) or catalog_date or artist_date)
     return {"found": found, **meta, "catalog_date": catalog_date, "artist_date": artist_date, "links": links, "soundcloud_links": sc_all, "sources": sources, "suggested_smart_link": suggested_smart_link, "song_link_url": song_link_url, "bc_album_confirmed": bc_album_confirmed, "mock_fast_path": False}
 
-def _resolve_release_date(status: str, ptype: str, cat_dt: str | None, art_dt: str | None) -> tuple[str | None, str | None, str | None]:
-    allow_date, skip_reason = should_allow_lookup_release_date(status, ptype)
-    if not is_signed_status(status): return (None, cat_dt or art_dt, "Unsigned track") if (cat_dt or art_dt) else (None, None, None)
+def _resolve_release_date(status: str, ptype: str, cat_dt: str | None, art_dt: str | None, settings: Any = None) -> tuple[str | None, str | None, str | None]:
+    allow_date, skip_reason = should_allow_lookup_release_date(status, ptype, settings)
+    if not is_signed_status(status, settings): return (None, cat_dt or art_dt, "Unsigned track") if (cat_dt or art_dt) else (None, None, None)
     if not allow_date:
         if art_dt:
             msg = "Bootleg/Edit commercial catalog date ignored (artist-direct date kept)" if (cat_dt and cat_dt != art_dt) else None
@@ -241,7 +243,7 @@ def enrich_single_project(
     audit = audit_project_pollution(row, clean_title, studio_primary, match_aliases, eff_omap)
     g = _gather_multi_store(storage, skill_bridge, query_title, clean_title, studio_primary, match_aliases, orig_artist, ptype, existing_rel, existing_links, catalog_caches, include_traxsource, audit, overwrite_existing=overwrite_existing, cancel_event=cancel_event, songstats_client=songstats_client)
     if g.get("label") and skill_bridge is not None: g["label"] = skill_bridge.normalize_label(str(g["label"]))
-    eff_date, blocked_date, skip_msg = _resolve_release_date(str(row.get("status") or "spark"), ptype, g.get("catalog_date"), g.get("artist_date"))
+    eff_date, blocked_date, skip_msg = _resolve_release_date(str(row.get("status") or "spark"), ptype, g.get("catalog_date"), g.get("artist_date"), skill_bridge.settings() if skill_bridge is not None else None)
     cand_fields = {"label": g.get("label"), "release_date": eff_date, "catalog_number": g.get("catalog_number"), "isrc": g.get("isrc"), "upc": g.get("upc"), "album": g.get("album")}
     new_fields, repaired_fields, cleared_fields = _compute_field_diff(cand_fields, existing_rel, audit, overwrite_existing=overwrite_existing, repair_polluted=repair_polluted)
     eff_album, norm_found, suggested_smart_link = str(existing_rel.get("album") or g.get("album") or "").strip(), normalize_links_dict(g.get("links")), g.get("suggested_smart_link")
@@ -301,9 +303,12 @@ def batch_enrich_released_projects(
     download_artwork: bool = True, fill_smart_link: bool = False, overwrite_existing: bool = False, repair_polluted: bool = True, progress_cb: Callable[[dict[str, Any]], None] | None = None, cancel_event: threading.Event | None = None,
 ) -> dict[str, Any]:
     """Run parallel multi-store enrichment across signed/released projects with progress and cancellation."""
-    allowed, id_filter = ({"signed/released", "signed/unreleased"} if include_unreleased else {"signed/released"}), (set(project_ids) if project_ids is not None else None)
+    settings_obj = skill_bridge.settings() if skill_bridge is not None else AppSettings()
+    signed_all = effective_signed_statuses(settings_obj)
+    allowed = signed_all if include_unreleased else ((signed_all - {"signed/unreleased"}) or signed_all)
+    id_filter = set(project_ids) if project_ids is not None else None
     targets = [r for r in storage.list_raw_project_rows() if str(r.get("status") or "").strip().lower() in allowed and (id_filter is None or r["project_id"] in id_filter)]
-    sc_url, bc_urls = infer_profile_urls(storage, skill_bridge.settings() if skill_bridge is not None else AppSettings())
+    sc_url, bc_urls = infer_profile_urls(storage, settings_obj)
     total = len(targets)
     target_hints = list(dict.fromkeys(s for r in targets for s in (str(r.get("title") or "").strip(), str((r.get("release") or {}).get("album") or "").strip() if isinstance(r.get("release"), dict) else "") if s))
     idx_cb = lambda m: _emit_prog(progress_cb, {"phase": "indexing", "completed": 0, "total": total, "current_title": "", "current_step": m})

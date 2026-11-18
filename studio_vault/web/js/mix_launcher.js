@@ -254,7 +254,7 @@ export function renderMixesTab(container, detail) {
     el("section", { className: "panel-section" }, [
       el("div", { className: "section-header" }, [
         el("h3", {}, `Bounces & Masters (${bounces.length})`),
-        el("button", { type: "button", className: "primary-btn small-btn", onClick: () => promptImportBounce(projectId) }, "+ Archive New Bounce (APFS CoW)"),
+        el("button", { type: "button", className: "primary-btn small-btn", onClick: () => promptImportBounce(projectId) }, "+ Add Audio File"),
       ]),
       el("div", { className: "checklist-list" }, bounceRows),
     ]),

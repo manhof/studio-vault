@@ -12,6 +12,7 @@ from typing import Any
 
 from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.config.settings import load_static_defaults
+from studio_vault.config.statuses import effective_signed_statuses
 from studio_vault.types import AlsVersionDTO, PinnedMixDTO
 
 _DEFAULT_SIGNED: tuple[str, ...] = ("signed/unreleased", "signed/released")
@@ -49,20 +50,19 @@ def _iso_to_ns(iso_str: str | None) -> int:
     except (TypeError, ValueError, OSError):
         return 0
 
-def is_signed_status(status: str | None) -> bool:
-    """Return True only when status belongs to defaults.json['signed_statuses']."""
+def is_signed_status(status: str | None, settings: Any = None) -> bool:
+    """Return True only when status belongs to active signed statuses."""
     if not (norm := str(status or "").strip().lower()):
         return False
-    raw = load_static_defaults().get("signed_statuses") or _DEFAULT_SIGNED
-    return norm in {str(s).strip().lower() for s in raw if s and str(s).strip()}
+    return norm in effective_signed_statuses(settings)
 
-def sanitize_release_date_for_status(status: str | None, release_date: Any) -> str | None:
+def sanitize_release_date_for_status(status: str | None, release_date: Any, settings: Any = None) -> str | None:
     """Return trimmed release_date for signed tracks, or None when unsigned/empty."""
-    return (str(release_date).strip() or None) if (is_signed_status(status) and release_date is not None) else None
+    return (str(release_date).strip() or None) if (is_signed_status(status, settings) and release_date is not None) else None
 
-def should_allow_lookup_release_date(status: str | None, project_type: str | None) -> tuple[bool, str | None]:
+def should_allow_lookup_release_date(status: str | None, project_type: str | None, settings: Any = None) -> tuple[bool, str | None]:
     """Check whether online catalog lookup may populate release_date for a project."""
-    if not is_signed_status(status):
+    if not is_signed_status(status, settings):
         return False, "Unsigned status"
     raw_types = load_static_defaults().get("no_catalog_date_types") or _DEFAULT_NO_CATALOG_TYPES
     if str(project_type or "").strip().lower() in {str(t).strip().lower() for t in raw_types if t and str(t).strip()}:
@@ -252,7 +252,7 @@ def toggle_project_als_pin(
 
 
 def clear_project_date_field(
-    storage: Any, git_queue: Any | None, project_id: str, field: str = "release_date", restore_value: str | None = None,
+    storage: Any, git_queue: Any | None, project_id: str, field: str = "release_date", restore_value: str | None = None, settings: Any = None,
 ) -> dict[str, Any]:
     """Clear or restore release_date, bounce_date, or both on a project."""
     from studio_vault.storage.json_sync import ProjectJsonSync
@@ -272,7 +272,7 @@ def clear_project_date_field(
         prev_rel = rel.get("release_date") if rel.get("release_date") is not None else prev_rel
         prev_bounce = data.get("bounce_date") if data.get("bounce_date") is not None else prev_bounce
         if clean_field in ("release_date", "both"):
-            rel["release_date"] = sanitize_release_date_for_status(eff_status, restored) if restored else None
+            rel["release_date"] = sanitize_release_date_for_status(eff_status, restored, settings) if restored else None
             data["release"] = rel
         if clean_field in ("bounce_date", "both"):
             data["bounce_date"] = restored
@@ -285,7 +285,7 @@ def clear_project_date_field(
 
 
 def clean_library_release_dates(
-    storage: Any, git_queue: Any | None = None, dry_run: bool = False, clear_bootleg_dates: bool = True,
+    storage: Any, git_queue: Any | None = None, dry_run: bool = False, clear_bootleg_dates: bool = True, settings: Any = None,
 ) -> dict[str, Any]:
     """Audit and optionally clear release dates on unsigned tracks and bootleg/edit projects."""
     from studio_vault.storage.json_sync import ProjectJsonSync
@@ -298,7 +298,7 @@ def clean_library_release_dates(
         if not (rd := str(rel.get("release_date") or "").strip()):
             continue
         status, ptype = str(row.get("status") or "spark").strip(), str(row.get("project_type") or "original").strip()
-        reason = "unsigned_status" if not is_signed_status(status) else ("bootleg_catalog_date" if (clear_bootleg_dates and ptype.lower() in no_cat) else None)
+        reason = "unsigned_status" if not is_signed_status(status, settings) else ("bootleg_catalog_date" if (clear_bootleg_dates and ptype.lower() in no_cat) else None)
         if reason is None:
             continue
         pid = str(row["project_id"])

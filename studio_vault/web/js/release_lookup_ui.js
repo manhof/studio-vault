@@ -88,7 +88,7 @@ function renderLookupPreview(previewNode, res, { detail, getTitle, getArtist, on
   const newScCount = Array.isArray(res?.new_soundcloud_links) ? res.new_soundcloud_links.filter(Boolean).length : 0;
   if (!res?.found && !repLinks.length && !clrLinks.length && !repFields.length && !clrFields.length && !repArt && !clrArt && !newScCount) {
     previewNode.appendChild(el("div", { className: "card-subtle" }, [
-      el("p", { className: "empty-hint" }, "No public release match found across Songstats MCP, Apple Music, Deezer, Bandcamp, SoundCloud, Discogs, MusicBrainz, or Spotify."),
+      el("p", { className: "empty-hint" }, "No public release match found across Songstats, Apple Music, Deezer, Bandcamp, SoundCloud, Discogs, MusicBrainz, or Spotify."),
     ]));
     return;
   }
@@ -141,17 +141,17 @@ function renderLookupPreview(previewNode, res, { detail, getTitle, getArtist, on
 
 export function createTrackReleaseLookupBar({ detail, getTitle, getArtist, onSmartLinkPick, onPreviewApplied = null }) {
   const previewNode = el("div", { className: "lookup-preview", hidden: true });
-  const pullBtn = btn("Pull Release Info", "ghost-btn small-btn", async () => {
+  const pullBtn = btn("Auto-Fill Release Info", "ghost-btn small-btn", async () => {
     pullBtn.disabled = true;
-    pullBtn.textContent = "Pulling Release Info...";
+    pullBtn.textContent = "Searching music stores...";
     const t0 = Date.now();
-    const statusPrefix = "Querying Songstats MCP, SoundCloud, Bandcamp & Catalogs...";
+    const statusPrefix = "Searching Songstats, SoundCloud, Bandcamp & Music Stores...";
     const statusText = el("span", { className: "muted-meta mono" }, `${statusPrefix} 0.0s`);
     const fillEl = el("div", { className: "lookup-progress-fill", style: { width: "18%" } });
     previewNode.innerHTML = "";
     previewNode.hidden = false;
     previewNode.appendChild(el("div", { className: "lookup-progress-panel" }, [
-      el("div", { className: "lookup-progress-head" }, [el("strong", { className: "batch-track-title" }, "Live Catalog Lookup"), statusText]),
+      el("div", { className: "lookup-progress-head" }, [el("strong", { className: "batch-track-title" }, "Finding Release Info"), statusText]),
       el("div", { className: "lookup-progress-track" }, [fillEl]),
     ]));
     let tick = 0;
@@ -171,15 +171,15 @@ export function createTrackReleaseLookupBar({ detail, getTitle, getArtist, onSma
     } catch (err) {
       clearInterval(timerId);
       previewNode.innerHTML = "";
-      previewNode.appendChild(el("div", { className: "card-subtle" }, [el("p", { className: "text-danger" }, `Lookup failed: ${err.message}`)]));
+      previewNode.appendChild(el("div", { className: "card-subtle" }, [el("p", { className: "text-danger" }, `Search failed: ${err.message}`)]));
       toast(err.message, { kind: "error" });
     } finally {
       clearInterval(timerId);
       pullBtn.disabled = false;
-      pullBtn.textContent = "Pull Release Info";
+      pullBtn.textContent = "Auto-Fill Release Info";
     }
   });
-  const batchBtn = btn("Batch Pull All...", "ghost-btn small-btn", () => openBatchReleaseLookupModal());
+  const batchBtn = btn("Search All Songs...", "ghost-btn small-btn", () => openBatchReleaseLookupModal());
   return { buttonsNode: el("div", { className: "row-actions" }, [pullBtn, batchBtn]), previewNode };
 }
 

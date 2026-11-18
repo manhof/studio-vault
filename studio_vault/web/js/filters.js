@@ -6,7 +6,7 @@ import { el } from "./api.js";
 import { Bus } from "./bus.js";
 import { closeMixLauncherPopover } from "./mix_launcher.js";
 import { closeOpenMultiSelect, createMultiSelectDropdown } from "./multiselect.js";
-import { S, statusMeta } from "./state.js";
+import { S, effectiveStatuses, statusMeta } from "./state.js";
 
 const TYPE_LABELS = {
   original: "Original", remix: "Remix", bootleg: "Bootleg",
@@ -138,7 +138,7 @@ function buildContextualFacetOptions() {
 
   const statusCounts = new Map();
   for (const p of statusPool) statusCounts.set(p.status, (statusCounts.get(p.status) || 0) + 1);
-  const statusOptions = (S.staticDefaults?.status_lifecycle || []).map((st) => {
+  const statusOptions = effectiveStatuses().map((st) => {
     const meta = statusMeta(st.key);
     return { value: st.key, label: meta.label || st.label, count: statusCounts.get(st.key) || 0, color: meta.color };
   });

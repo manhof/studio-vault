@@ -10,13 +10,14 @@ import { openCombineDuplicatesModal, refreshDuplicateBadge } from "./duplicate_m
 import { initFeedbackPanel, openQuickMarkerPopover, renderFeedbackTab } from "./feedback_panel.js";
 import { applyFilters, initFilters, renderFilterBar } from "./filters.js";
 import { renderGitTab } from "./git_and_doctor.js";
+import { helpTip } from "./help_tips.js";
 import { initKeyboard, openShortcutsModal } from "./keyboard.js";
 import { renderMetadataTab } from "./metadata_editor.js";
 import { closeMixLauncherPopover, openAlsOrMixPicker, renderDrawerPinnedMixes, renderMixesTab } from "./mix_launcher.js";
 import { initPlayer, playProjectBounce, seekRelative, togglePlayPause } from "./player.js";
 import { renderSettingsDrawer } from "./settings_and_logs.js";
 import { promptDrawerFolderRename } from "./songstats_and_art_ui.js";
-import { S } from "./state.js";
+import { S, effectiveStatuses } from "./state.js";
 import { applyThemeAndScale, renderAppearanceDrawer } from "./theme.js";
 import { modal, toast } from "./toasts.js";
 import { renderDemosDrawer, renderWatcherDrawer } from "./watcher_and_demos.js";
@@ -57,10 +58,10 @@ function updateFooter() {
 }
 
 function updateTopbarAndHub() {
-  if ($("app-version")) $("app-version").textContent = `v${S.version || "1.0.0"}`;
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "1.1.0"}`;
   const running = Boolean(S.watcher?.running);
   $("watcher-dot")?.classList.toggle("connected", running);
-  if ($("watcher-label")) $("watcher-label").textContent = running ? "Watcher Live" : "Watcher Off";
+  if ($("watcher-label")) $("watcher-label").textContent = running ? "Folders Live" : "Folders Paused";
 
   const pendingCount = Array.isArray(S.discoveryItems) ? S.discoveryItems.length : 0;
   if ($("discovery-badge")) { $("discovery-badge").textContent = String(pendingCount); $("discovery-badge").hidden = pendingCount <= 0; }
@@ -68,26 +69,28 @@ function updateTopbarAndHub() {
   if ($("dup-badge")) { $("dup-badge").textContent = String(dupN); $("dup-badge").hidden = dupN <= 0; }
 
   const total = S.projects.length;
-  const activeWip = S.projects.filter((p) => ["wip", "needing vocals", "feedback required"].includes(p.status)).length;
+  const stageCount = effectiveStatuses().length || 10;
+  const unsignedSet = new Set(effectiveStatuses().filter((s) => s.role !== "signed" && s.role !== "archived").map((s) => s.key.toLowerCase()));
+  const activeWip = S.projects.filter((p) => unsignedSet.has(String(p.status || "").toLowerCase())).length;
   const openMarkers = S.projects.reduce((acc, p) => acc + Number(p.open_feedback_count || 0), 0);
 
   const statsHost = $("hub-stats");
   if (statsHost) {
     statsHost.innerHTML = "";
-    for (const [val, lbl] of [[total, "Tracked Projects"], [activeWip, "Active WIP / Feedback"], [openMarkers, "Open @ MM:SS Markers"], [pendingCount, "Untracked .als Inbox"]]) {
+    for (const [val, lbl] of [[total, "Songs in Vault"], [activeWip, "In Progress / Unsigned"], [openMarkers, "Open Mix Notes"], [pendingCount, "New Songs Found"]]) {
       statsHost.appendChild(el("div", { className: "stat-tile" }, [el("div", { className: "stat-value mono" }, String(val)), el("div", { className: "stat-label" }, lbl)]));
     }
   }
   if ($("hub-pipeline-summary")) {
     $("hub-pipeline-summary").textContent = total
-      ? `${total} Ableton project(s) indexed across 10 lifecycle stages with ${openMarkers} open mix marker(s).`
-      : "No studio folders indexed yet. Add a studio folder or drop an Ableton project anywhere to start.";
+      ? `${total} song(s) organized across ${stageCount} workflow stages with ${openMarkers} open mix note(s).`
+      : "No music folders added yet. Add a folder or drop an Ableton project anywhere to begin.";
   }
   if ($("hub-watcher-summary")) {
     const roots = S.watcher?.watched_roots || [];
     $("hub-watcher-summary").textContent = roots.length
-      ? `${running ? "Monitoring" : "Configured for"} ${roots.length} studio folder(s): ${roots.join(", ")}`
-      : "No watched studio roots configured yet. Add your primary Ableton folder to enable auto-Git.";
+      ? `${running ? "Watching" : "Configured for"} ${roots.length} studio folder(s): ${roots.join(", ")}`
+      : "No music folders added yet. Add your Ableton folder to save backups automatically.";
   }
   updateFooter();
 }
@@ -145,11 +148,11 @@ function renderLatestChangeBanner(detail) {
 
 function renderProjectDrawerContents(detail, { skipFocusedMetadata = false } = {}) {
   if ($("proj-drawer-title")) $("proj-drawer-title").textContent = detail.title || "Untitled";
-  if ($("btn-open-ableton")) $("btn-open-ableton").textContent = detail.pinned_mixes?.length >= 2 ? `Open .als (${detail.pinned_mixes.length}) ▾` : "Open .als";
+  if ($("btn-open-ableton")) $("btn-open-ableton").textContent = detail.pinned_mixes?.length >= 2 ? `Open in Ableton (${detail.pinned_mixes.length}) ▾` : "Open in Ableton";
   const statusSel = $("proj-drawer-status-select");
   if (statusSel) {
     statusSel.innerHTML = "";
-    for (const st of S.staticDefaults?.status_lifecycle || []) statusSel.appendChild(el("option", { value: st.key, selected: detail.status === st.key }, st.label));
+    for (const st of effectiveStatuses()) statusSel.appendChild(el("option", { value: st.key, selected: detail.status === st.key }, st.label));
   }
   if ($("btn-rename-folder")) $("btn-rename-folder").hidden = !(detail.folder_rename_available && detail.folder_mismatch);
   if ($("btn-commit-dirty")) $("btn-commit-dirty").hidden = !detail.dirty_git;
@@ -185,7 +188,7 @@ export function openAuxDrawer(kind) {
   $("drawer-backdrop")?.removeAttribute("hidden");
   aux.hidden = false;
   body.innerHTML = "";
-  const titles = { watcher: "Folder Watcher & Untracked Inbox", demos: "Export Unsigned Demos (APFS)", appearance: "Appearance, Font Scale & Theme", settings: "Studio Settings & Diagnostics" };
+  const titles = { watcher: "Studio Folders & Inbox", demos: "Share Unsigned Demos", appearance: "Colors & Text Size", settings: "Settings" };
   if ($("aux-drawer-title")) $("aux-drawer-title").textContent = titles[kind] || "Studio Vault";
   const renderers = { watcher: renderWatcherDrawer, demos: renderDemosDrawer, appearance: renderAppearanceDrawer, settings: renderSettingsDrawer };
   renderers[kind]?.(body);
@@ -312,6 +315,7 @@ function bindShellEvents() {
 }
 
 async function bootstrap() {
+  document.querySelectorAll("[data-help-tip]").forEach((slot) => { slot.replaceWith(helpTip(slot.dataset.helpTip)); });
   applyThemeAndScale(S.settings, S.staticDefaults);
   bindShellEvents(); initBoard(); initKeyboard(); initWave(); initPlayer(); initFeedbackPanel();
   for (const ev of ["project:open", "project:selected"]) Bus.on(ev, ({ projectId, project_id, tab } = {}) => openProjectDrawer(projectId || project_id, tab));

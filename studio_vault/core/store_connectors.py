@@ -306,8 +306,8 @@ def test_catalog_credentials() -> dict[str, Any]:
     sp_valid, ss_valid, ss_msg = (bool(_spotify_access_token()) if sp_conf else False), False, ""
     if ss_conf:
         try:
-            from studio_vault.core.songstats_mcp import SongstatsMcpClient
-            ss_res = SongstatsMcpClient().test_connection()
+            from studio_vault.core.songstats_rest import test_songstats_connection
+            ss_res = test_songstats_connection()
             ss_valid = bool(ss_res.get("ok")) if isinstance(ss_res, Mapping) else bool(ss_res)
             ss_msg = str(ss_res.get("message") or "") if isinstance(ss_res, Mapping) else ""
         except (ImportError, OSError, RuntimeError, ValueError) as exc: ss_valid, ss_msg = False, str(exc)

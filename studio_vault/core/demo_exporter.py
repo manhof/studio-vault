@@ -11,6 +11,7 @@ from typing import Any, Callable
 
 from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.config.settings import AppSettings
+from studio_vault.config.statuses import effective_demo_excluded_statuses
 from studio_vault.types import BounceTrackDTO, DemoCandidateDTO
 
 logger = logging.getLogger("studio_vault.core")
@@ -52,7 +53,7 @@ class DemoExporter:
     ) -> list[DemoCandidateDTO]:
         """Return preview list of eligible unsigned projects paired with their top bounce."""
         cfg = self._settings_fn()
-        excl_raw = excluded_statuses if excluded_statuses is not None else cfg.demo_excluded_statuses
+        excl_raw = excluded_statuses if excluded_statuses is not None else effective_demo_excluded_statuses(cfg)
         excluded = {s.strip().lower() for s in excl_raw if s}
 
         cards = self._storage.list_project_cards()

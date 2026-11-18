@@ -8,7 +8,9 @@ from collections import deque
 from typing import TYPE_CHECKING, Any
 
 from studio_vault.config.settings import AppSettings
+from studio_vault.config.statuses import effective_status_lifecycle, reassign_deleted_status
 from studio_vault.core.songstats_mcp import SONGSTATS_OAUTH
+from studio_vault.core.songstats_rest import songstats_connection_info
 from studio_vault.core.store_connectors import KeychainSecrets
 from studio_vault.local_api import resolve_local_api_token
 from studio_vault.local_api_runtime import LocalApiController
@@ -55,6 +57,8 @@ class SettingsApiMixin:
         )
 
         merged = {**self._settings.to_dict(), **updates}
+        if "status_lifecycle" in updates and "status_colors" not in updates:
+            merged["status_colors"] = {}
         self._settings = self.storage.save_settings(AppSettings.from_dict(merged))
         self.git_queue.set_debounce_sec(float(self._settings.git_note_debounce_sec))
 
@@ -182,3 +186,43 @@ class SettingsApiMixin:
         if prov in ("all", "songstats"):
             SONGSTATS_OAUTH.disconnect()
         return {"ok": True, "provider": prov, **KeychainSecrets.credentials_status()}
+
+    def api_songstats_connection_info(self) -> dict[str, Any]:
+        """Return non-secret Songstats Account Login & API Key status for Settings UI."""
+        return songstats_connection_info()
+
+    def api_status_delete_reassign(
+        self,
+        deleted_key: str,
+        reassign_to: str,
+        status_lifecycle: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Safely reassign all projects on deleted_key to reassign_to and update status_lifecycle."""
+        del_k = str(deleted_key or "").strip()
+        tgt_k = str(reassign_to or "").strip()
+        if not del_k or not tgt_k or del_k.lower() == tgt_k.lower():
+            raise ValueError("Choose a different status to move existing tracks into.")
+        source_list = (
+            [dict(x) for x in status_lifecycle if isinstance(x, dict)]
+            if status_lifecycle is not None
+            else [dict(x) for x in effective_status_lifecycle(self._settings)]
+        )
+        filtered = [x for x in source_list if str(x.get("key") or "").strip().lower() != del_k.lower()]
+        if not filtered:
+            raise ValueError("At least one status stage must remain.")
+        merged = {**self._settings.to_dict(), "status_lifecycle": filtered, "status_colors": {}}
+        next_settings = AppSettings.from_dict(merged)
+        active = effective_status_lifecycle(next_settings)
+        tgt_match = next((s["key"] for s in active if s["key"].lower() == tgt_k.lower()), None)
+        if not tgt_match:
+            raise ValueError(f"Target status not found: {reassign_to}")
+        self._settings = self.storage.save_settings(next_settings)
+        moved = reassign_deleted_status(
+            self.storage, self.git_queue, self.skill_bridge, del_k, tgt_match, settings=self._settings,
+        )
+        return {
+            "ok": True,
+            "moved_count": moved,
+            "settings": self._settings.to_dict(),
+            "projects": self.storage.list_project_cards(),
+        }

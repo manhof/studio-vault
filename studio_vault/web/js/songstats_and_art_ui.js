@@ -27,21 +27,24 @@ async function copyUrlToClipboard(url, label = "URL") {
 }
 
 export function renderSongstatsConnectBar(initialStatus, { compact = false, onConnected = null, onChanged = null } = {}) {
-  let status = { songstats_configured: false, ...(initialStatus || {}) };
+  let status = { songstats_configured: false, mode: "", ...(initialStatus || {}) };
   let waiting = false, showApiKey = false, testMsg = null, pollTimer = null, pollBusy = false, pollCount = 0;
   const host = el("div", { className: "songstats-connect-bar" });
-  const keyIn = el("input", { type: "password", className: "text-input mono", placeholder: "Optional Songstats Member API Key" });
+  const keyIn = el("input", { type: "password", className: "text-input mono", placeholder: "Paste Songstats API Key (from Songstats Developer Dashboard)" });
 
   const stopPolling = () => { if (pollTimer !== null) { clearInterval(pollTimer); pollTimer = null; } pollBusy = false; };
   const emitChange = (next) => { Bus.emit("credentials:changed", next); onChanged?.(next); };
   const failMsg = (msg) => { testMsg = { ok: false, text: msg }; toast(msg, { kind: "error" }); };
+  const syncMode = () => api("songstats_connection_info").then((info) => {
+    if (info && host.isConnected) { status = { ...status, ...info }; draw(); }
+  }).catch(() => {});
 
   const handleTest = async (b) => {
     b.disabled = true; b.textContent = "Testing...";
     try {
       const res = await api("catalog_credentials_test");
-      const ok = Boolean(res?.songstats_ok ?? res?.songstats_valid ?? res?.connected ?? res?.ok ?? true);
-      const text = res?.songstats_message || res?.message || res?.detail || res?.error || (ok ? "Songstats MCP verified" : "Songstats MCP test failed");
+      const ok = Boolean(res?.songstats_valid ?? res?.songstats_ok ?? res?.connected ?? res?.ok ?? true);
+      const text = res?.songstats_message || res?.message || res?.detail || res?.error || (ok ? "Songstats connection verified" : "Songstats test failed");
       testMsg = { ok, text }; toast(text, { kind: ok ? "ok" : "error" });
     } catch (err) { failMsg(err.message); } finally { draw(); }
   };
@@ -49,8 +52,8 @@ export function renderSongstatsConnectBar(initialStatus, { compact = false, onCo
     b.disabled = true; stopPolling(); waiting = false;
     try {
       const res = await api("songstats_disconnect");
-      status = { ...status, ...(res && typeof res === "object" ? res : {}), songstats_configured: false };
-      testMsg = null; toast("Disconnected Songstats MCP from macOS Keychain", { kind: "info" }); emitChange(status);
+      status = { ...status, ...(res && typeof res === "object" ? res : {}), songstats_configured: false, oauth_configured: false, api_key_configured: false, mode: "none" };
+      testMsg = null; toast("Disconnected Songstats from Mac Keychain", { kind: "info" }); emitChange(status);
     } catch (err) { toast(err.message, { kind: "error" }); } finally { draw(); }
   };
   const handleSaveKey = async (b) => {
@@ -61,9 +64,9 @@ export function renderSongstatsConnectBar(initialStatus, { compact = false, onCo
       const res = await api("catalog_credentials_save", { songstats_api_key });
       keyIn.value = "";
       const hasCfg = typeof res?.songstats_configured === "boolean";
-      status = { ...status, ...(res && typeof res === "object" ? res : {}), ...(hasCfg ? {} : { songstats_configured: true }) };
+      status = { ...status, ...(res && typeof res === "object" ? res : {}), ...(hasCfg ? {} : { songstats_configured: true }), mode: status.oauth_configured ? "both" : "api_key", api_key_configured: true };
       showApiKey = false; testMsg = { ok: true, text: "API key saved" };
-      toast("Saved Songstats API key to macOS Keychain", { kind: "ok" }); emitChange(status);
+      toast("Saved Songstats API key to Mac Keychain", { kind: "ok" }); emitChange(status);
       if (status.songstats_configured) Promise.resolve(onConnected?.(status)).catch((e) => toast(e.message, { kind: "error" }));
     } catch (err) { failMsg(err.message); } finally { draw(); }
   };
@@ -79,6 +82,7 @@ export function renderSongstatsConnectBar(initialStatus, { compact = false, onCo
       if ((st?.songstats_configured && !PENDING_STATES.has(stState)) || stState === "connected") {
         stopPolling(); waiting = false; status = { ...status, ...(st || {}), songstats_configured: true };
         testMsg = null; toast("Songstats MCP connected via macOS Keychain", { kind: "ok" }); emitChange(status); draw();
+        syncMode();
         Promise.resolve(onConnected?.(status)).catch((e) => toast(e.message, { kind: "error" }));
       } else if (stState === "error" || stState === "failed") {
         stopPolling(); waiting = false; failMsg(st?.error || st?.message || "Songstats OAuth failed"); draw();
@@ -104,13 +108,15 @@ export function renderSongstatsConnectBar(initialStatus, { compact = false, onCo
     host.classList.toggle("is-compact", Boolean(compact));
     host.classList.toggle("is-connected", conn && !waiting);
     host.classList.toggle("is-waiting", waiting);
+    const modeLabel = status.mode === "both" ? "Account + API Key" : (status.mode === "oauth" ? "Account Login" : (status.mode === "api_key" ? "API Key" : ""));
+    const connText = modeLabel ? `Songstats: Connected (${modeLabel})` : "Songstats: Connected";
     const statusChip = el("span", { className: waiting ? "chip mono chip-warn" : `chip mono${conn ? " chip-camelot" : ""}` },
-      waiting ? "Waiting for browser approval..." : (conn ? "Songstats MCP: Connected" : "Songstats MCP: Not Connected"));
+      waiting ? "Waiting for browser login..." : (conn ? connText : "Songstats: Not Connected"));
     const tipNode = helpTip("songstats_mcp");
     const testBadge = testMsg ? el("span", { className: `chip mono ${testMsg.ok ? "chip-camelot" : "chip-warn"}` }, testMsg.text) : null;
-    const connectBtn = btn(waiting ? "Waiting for browser approval..." : (conn ? "Reconnect ↗" : "Connect Songstats (OAuth) ↗"),
+    const connectBtn = btn(waiting ? "Waiting for browser login..." : (status.oauth_configured ? "Reconnect Account ↗" : "Sign In with Songstats ↗"),
       conn ? "ghost-btn small-btn" : "primary-btn small-btn", startOAuth, { disabled: waiting });
-    const testBtn = conn ? btn("Test MCP", "ghost-btn small-btn", () => handleTest(testBtn), { disabled: waiting }) : null;
+    const testBtn = conn ? btn("Test Connection", "ghost-btn small-btn", () => handleTest(testBtn), { disabled: waiting }) : null;
     const disconnectBtn = conn ? btn("Disconnect", "ghost-btn small-btn", () => handleDisconnect(disconnectBtn), { disabled: waiting }) : null;
     const keyToggle = btn(showApiKey ? "Hide API Key" : "API Key...", "ghost-btn small-btn", () => { showApiKey = !showApiKey; draw(); });
     const btnList = [connectBtn, testBtn, disconnectBtn, keyToggle];
@@ -118,7 +124,7 @@ export function renderSongstatsConnectBar(initialStatus, { compact = false, onCo
       host.appendChild(el("div", { className: "keychain-compact-bar" }, [el("div", { className: "pill-row" }, [statusChip, tipNode, testBadge]), el("div", { className: "row-actions" }, btnList)]));
     } else {
       host.append(
-        el("div", { className: "section-header" }, [el("strong", { className: "field-caption" }, ["Songstats Catalog MCP (macOS Keychain)", tipNode]), el("div", { className: "pill-row" }, [statusChip, testBadge])]),
+        el("div", { className: "section-header" }, [el("strong", { className: "field-caption" }, ["Songstats Account or API Key (Mac Keychain)", tipNode]), el("div", { className: "pill-row" }, [statusChip, testBadge])]),
         el("div", { className: "row-actions", style: { marginLeft: "0" } }, btnList)
       );
     }
@@ -129,6 +135,7 @@ export function renderSongstatsConnectBar(initialStatus, { compact = false, onCo
   };
 
   draw();
+  if (typeof fetch !== "undefined") syncMode();
   return host;
 }
 

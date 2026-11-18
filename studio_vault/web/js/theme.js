@@ -5,7 +5,7 @@
 
 import { api, clearCssTokenCache, el } from "./api.js";
 import { Bus } from "./bus.js";
-import { S, statusMeta } from "./state.js";
+import { S, effectiveStatuses, statusMeta } from "./state.js";
 import { toast } from "./toasts.js";
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
@@ -224,16 +224,27 @@ export function renderAppearanceDrawer(container) {
     return el("label", { className: "color-swatch-item" }, [picker, el("span", {}, label)]);
   });
 
-  const statusSwatches = (defs.status_lifecycle || []).map((st) => {
+  const statusSwatches = effectiveStatuses().map((st) => {
     const picker = el("input", {
       type: "color", className: "color-picker-input", value: normalizeHex(statusMeta(st.key).color, "#8a8f98"),
       "aria-label": `${st.label} color`,
       onInput: () => {
-        const nextStatus = { ...(S.settings?.status_colors || {}), [st.key]: picker.value.toLowerCase() };
-        S.settings = { ...(S.settings || {}), status_colors: nextStatus };
-        Bus.emit("theme:changed", { statusKey: st.key, color: picker.value.toLowerCase() });
+        const hex = picker.value.toLowerCase();
+        const nextStatus = { ...(S.settings?.status_colors || {}), [st.key]: hex };
+        const patchSettings = { ...(S.settings || {}), status_colors: nextStatus };
+        if (Array.isArray(patchSettings.status_lifecycle) && patchSettings.status_lifecycle.length) {
+          patchSettings.status_lifecycle = patchSettings.status_lifecycle.map((item) => (item.key === st.key ? { ...item, color: hex } : item));
+        }
+        S.settings = patchSettings;
+        Bus.emit("theme:changed", { statusKey: st.key, color: hex });
       },
-      onChange: () => persistPatch({ status_colors: S.settings?.status_colors || {} }),
+      onChange: () => {
+        const patch = { status_colors: S.settings?.status_colors || {} };
+        if (Array.isArray(S.settings?.status_lifecycle) && S.settings.status_lifecycle.length) {
+          patch.status_lifecycle = S.settings.status_lifecycle;
+        }
+        persistPatch(patch);
+      },
     });
     return el("label", { className: "color-swatch-item" }, [picker, el("span", {}, st.label)]);
   });

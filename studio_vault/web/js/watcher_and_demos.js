@@ -5,6 +5,7 @@
 
 import { api, el, fmtBytes } from "./api.js";
 import { Bus } from "./bus.js";
+import { helpTip } from "./help_tips.js";
 import { S, statusMeta } from "./state.js";
 import { toast } from "./toasts.js";
 
@@ -52,21 +53,21 @@ export async function renderWatcherDrawer(container) {
     ? roots.map((folder) => el("div", { className: "checklist-row" }, [
       el("span", { className: "mono checklist-text" }, folder),
       el("div", { className: "row-actions" }, [
-        el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => api("reveal_in_finder", { target_path: folder }) }, "Finder"),
+        el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => api("reveal_in_finder", { target_path: folder }) }, "Show"),
         el("button", {
           type: "button", className: "ghost-btn small-btn",
           onClick: async () => {
             try {
               const res = await api("watcher_remove_root", { folder });
               syncProjectsAndWatcher(res);
-              toast(`Removed watched folder ${folder}`, { kind: "info" });
+              toast(`Removed folder ${folder}`, { kind: "info" });
               renderWatcherDrawer(container);
             } catch (err) { toast(err.message, { kind: "error" }); }
           },
         }, "Remove"),
       ]),
     ]))
-    : [el("p", { className: "empty-hint" }, "No studio folders watched yet. Add your primary Ableton Projects folder below.")];
+    : [el("p", { className: "empty-hint" }, "No music folders added yet. Add your main Ableton Projects folder below.")];
 
   const addRootBtn = el("button", {
     type: "button", className: "primary-btn small-btn",
@@ -76,37 +77,38 @@ export async function renderWatcherDrawer(container) {
         if (!picked) return;
         const res = await api("watcher_add_root", { folder: picked });
         syncProjectsAndWatcher(res);
-        toast(`Watching ${picked} (${res.scan?.scanned || 0} indexed)`, { kind: "ok" });
+        toast(`Watching ${picked} (${res.scan?.scanned || 0} songs found)`, { kind: "ok" });
         renderWatcherDrawer(container);
       } catch (err) { toast(err.message, { kind: "error" }); }
     },
-  }, "+ Add Watched Studio Folder");
+  }, "+ Add Studio Folder");
 
-  const launchdSection = el("section", { className: "panel-section" }, [
+  const showLaunchd = Boolean(launchd.installed || launchdRunning);
+  const launchdSection = showLaunchd ? el("section", { className: "panel-section" }, [
     el("div", { className: "section-header" }, [
-      el("h3", {}, "CLI LaunchAgent Coordination"),
+      el("h3", {}, "Background Watcher Switch"),
       el("span", { className: `chip ${launchdRunning ? "chip-warn" : "chip-accent"}` },
-        launchdRunning ? "CLI LaunchAgent Active" : "Managed by Studio Vault"),
+        launchdRunning ? "External Watcher Active" : "Managed by Studio Vault"),
     ]),
-    el("p", { className: "muted-meta mono" },
-      `com.antigravity.ableton-manager.watcher — ${launchdRunning ? "Running externally via launchd" : "Not running externally"}`),
+    el("p", { className: "muted-meta" },
+      launchdRunning ? "An older background helper is running separately. Click below to let Studio Vault handle folder watching directly." : "External helper installed (paused). Studio Vault handles watching directly."),
     launchdRunning ? el("button", {
       type: "button", className: "primary-btn small-btn",
       onClick: async () => {
         try {
           const res = await api("launchd_adopt");
           syncProjectsAndWatcher(res);
-          toast("Adopted CLI watcher into Studio Vault kqueue hub", { kind: "ok" });
+          toast("Switched folder watching to Studio Vault", { kind: "ok" });
           renderWatcherDrawer(container);
         } catch (err) { toast(err.message, { kind: "error" }); }
       },
-    }, "Adopt & Upgrade Watcher") : null,
-  ]);
+    }, "Switch to Built-In Watcher") : null,
+  ]) : null;
 
   const spot = w.spotlight || {};
   const hasWatched = roots.length > 0;
-  const scopeLabel = spot.scope_mode === "watched" || hasWatched ? "Scoped to Watched Folders" : "User Folders Fallback (30s)";
-  const scopeChip = el("span", { className: "chip chip-accent mono" }, scopeLabel);
+  const scopeLabel = spot.scope_mode === "watched" || hasWatched ? "Inside Your Studio Folders" : "Checking Common Music Folders";
+  const scopeChip = el("span", { className: "chip chip-accent" }, scopeLabel);
 
   const spotEnabledChk = el("input", {
     type: "checkbox", checked: Boolean(S.settings?.spotlight_discovery_enabled ?? true),
@@ -188,41 +190,41 @@ export async function renderWatcherDrawer(container) {
         el("span", { className: "muted-meta mono" }, item.als_path_tilde),
       ]),
       el("div", { className: "row-actions" }, [
-        el("button", { type: "button", className: "primary-btn small-btn", onClick: () => resolveDiscovery(item, "track_in_place") }, "Track in Place"),
-        el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => resolveDiscovery(item, "move_and_track") }, "Copy to Studio Folder & Track (APFS)"),
-        el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => resolveDiscovery(item, "ignore") }, "Ignore"),
+        el("button", { type: "button", className: "primary-btn small-btn", onClick: () => resolveDiscovery(item, "track_in_place") }, "Keep Here & Track"),
+        el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => resolveDiscovery(item, "move_and_track") }, "Copy to Studio Folder"),
+        el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => resolveDiscovery(item, "ignore") }, "Skip"),
         el("button", {
           type: "button", className: "ghost-btn small-btn", title: `Always ignore ${item.parent_dir_tilde}`,
           onClick: () => ignoreFolder(item),
         }, "Ignore Folder"),
       ]),
     ]))
-    : [el("p", { className: "empty-hint" }, "Inbox clean — no untracked Ableton .als files awaiting review.")];
+    : [el("p", { className: "empty-hint" }, "All caught up — no new untracked Ableton songs found.")];
 
   container.appendChild(el("div", { className: "drawer-stack" }, [
     el("section", { className: "panel-section" }, [
       el("div", { className: "section-header" }, [
-        el("h3", {}, "Multi-Root kqueue Studio Watcher"),
-        el("span", { className: `chip ${w.running ? "chip-accent" : ""}` }, `${w.running ? "Active" : "Stopped"} • ${fdCount} FDs`),
+        el("h3", { className: "field-caption" }, ["Automatic Backup & Folder Watching", helpTip("watcher_auto")]),
+        el("span", { className: `chip ${w.running ? "chip-accent" : ""}` }, `${w.running ? "Active" : "Paused"} · ${roots.length} folder(s)`),
       ]),
-      el("label", { className: "checkbox-inline" }, [enabledChk, "Enable real-time .als auto-versioning & Finder status sync"]),
+      el("label", { className: "checkbox-inline" }, [enabledChk, "Automatically back up sessions when you hit Save & sync Finder tag colors"]),
       el("div", { className: "checklist-list" }, rootRows),
       addRootBtn,
     ]),
     launchdSection,
     el("section", { className: "panel-section" }, [
       el("div", { className: "section-header" }, [
-        el("div", { className: "pill-row" }, [el("h3", {}, "Spotlight .als Discovery & Inbox"), scopeChip]),
+        el("div", { className: "pill-row" }, [el("h3", { className: "field-caption" }, ["New Songs Inbox", helpTip("inbox_section")]), scopeChip]),
         el("div", { className: "row-actions" }, [dismissAllBtn, scanMacBtn]),
       ]),
       el("div", { className: "inline-form" }, [
         el("label", { className: "checkbox-inline" }, [
           spotEnabledChk,
-          hasWatched ? "Discover untracked .als files in watched folders" : "Discover untracked .als files in user folders",
+          hasWatched ? "Look for new Ableton songs in your studio folders" : "Look for Ableton songs across your Music, Desktop & Downloads",
         ]),
         policySel,
       ]),
-      el("h4", { className: "muted-meta" }, `Untracked Projects Inbox (${S.discoveryItems.length})`),
+      el("h4", { className: "muted-meta" }, `Waiting to Be Added (${S.discoveryItems.length})`),
       overflowBanner,
       el("div", { className: "checklist-list" }, inboxRows),
     ]),
@@ -256,21 +258,21 @@ export async function renderDemosDrawer(container) {
       type: "button", className: "primary-btn", disabled: selectedIds.size === 0,
       onClick: async () => {
         exportBtn.disabled = true;
-        exportBtn.textContent = "Cloning via APFS...";
+        exportBtn.textContent = "Copying tracks...";
         try {
           const destDir = destIn.value.trim();
           if (destDir && destDir !== S.settings?.demo_export_dir) {
             S.settings = await api("settings_update", { patch: { demo_export_dir: destDir } });
           }
           const res = await api("export_demos_run", { project_ids: Array.from(selectedIds), dest_dir: destDir });
-          toast(`Exported ${res.exported_count} demo(s) to ${res.dest_dir_tilde}`, {
-            kind: "ok", actionLabel: "Reveal",
+          toast(`Copied ${res.exported_count} demo(s) to ${res.dest_dir_tilde}`, {
+            kind: "ok", actionLabel: "Open Folder",
             onAction: () => api("reveal_in_finder", { target_path: res.dest_dir_tilde }),
           });
         } catch (err) { toast(err.message, { kind: "error" }); }
-        finally { exportBtn.disabled = false; exportBtn.textContent = `Export Selected Demos (APFS Zero-Space Clone) (${selectedIds.size})`; }
+        finally { exportBtn.disabled = false; exportBtn.textContent = `Copy Selected Demos (${selectedIds.size})`; }
       },
-    }, `Export Selected Demos (APFS Zero-Space Clone) (${selectedIds.size})`);
+    }, `Copy Selected Demos (${selectedIds.size})`);
 
     const rows = candidates.length
       ? candidates.map((c) => {
@@ -297,7 +299,8 @@ export async function renderDemosDrawer(container) {
 
     container.appendChild(el("div", { className: "drawer-stack" }, [
       el("section", { className: "panel-section" }, [
-        el("h3", {}, "Destination Folder"),
+        el("div", { className: "section-header" }, [el("h3", { className: "field-caption" }, ["Clean Sharing Folder", helpTip("demos_drawer")])]),
+        el("p", { className: "muted-meta" }, "Copy your latest unsigned tracks to a clean folder to make it easier to share."),
         el("div", { className: "inline-form" }, [
           destIn,
           el("button", {
@@ -311,7 +314,7 @@ export async function renderDemosDrawer(container) {
       ]),
       el("section", { className: "panel-section" }, [
         el("div", { className: "section-header" }, [
-          el("h3", {}, `Unsigned Demo Candidates (${selectedIds.size}/${candidates.length} • ${fmtBytes(totalBytes)})`),
+          el("h3", {}, `Unsigned Tracks (${selectedIds.size}/${candidates.length} · ${fmtBytes(totalBytes)})`),
           el("button", {
             type: "button", className: "ghost-btn small-btn",
             onClick: () => {

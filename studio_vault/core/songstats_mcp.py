@@ -92,7 +92,7 @@ class SongstatsOAuthManager:
                 if err := (qs.get("error_description") or qs.get("error") or [""])[0].strip(): _fail(400, f"Songstats authorization declined: {err}", "Authorization declined. Return to Studio Vault to retry."); return
                 if not (code := (qs.get("code") or [""])[0].strip()): _fail(400, "Missing OAuth authorization code.", "Missing authorization code. Return to Studio Vault to retry."); return
                 try:
-                    tok = mgr._post_oauth("/oauth/token", url_parse.urlencode({"grant_type": "authorization_code", "client_id": ctx["client_id"], "code": code, "redirect_uri": ctx["redirect_uri"], "code_verifier": ctx["code_verifier"]}).encode("utf-8"), "application/x-www-form-urlencoded")
+                    tok = mgr._post_oauth("/oauth/token", url_parse.urlencode({"grant_type": "authorization_code", "client_id": ctx["client_id"], "code": code, "redirect_uri": ctx["redirect_uri"], "code_verifier": ctx["code_verifier"], "resource": ctx["resource"]}).encode("utf-8"), "application/x-www-form-urlencoded")
                     with mgr._lock:
                         if mgr._flow_seq == seq: mgr._save_tokens(tok, ctx["client_id"]); mgr._state, mgr._error = "connected", ""
                     self._reply(200, "Studio Vault Connected", "Studio Vault Connected — You can return to Studio Vault")
@@ -122,7 +122,7 @@ class SongstatsOAuthManager:
         with self._lock:
             interleaved = self._stop_flow_locked()
             seq = self._flow_seq
-            ctx.update(client_id=client_id, redirect_uri=redirect_uri, code_verifier=verifier, state=csrf_state, seq=seq)
+            ctx.update(client_id=client_id, redirect_uri=redirect_uri, code_verifier=verifier, state=csrf_state, resource=self.mcp_url, seq=seq)
             self._state, self._error, self._done_event = "waiting", "", done_event
             thread = threading.Thread(target=_serve, args=(seq,), name=f"songstats-oauth-{seq}", daemon=True)
             self._thread = thread
@@ -143,12 +143,12 @@ class SongstatsOAuthManager:
         with self._lock:
             refresh_tok, client_id = KeychainSecrets.get_secret(_ACCT_REF), KeychainSecrets.get_secret(_ACCT_CID)
             if not refresh_tok: return ""
-            try: return self._save_tokens(self._post_oauth("/oauth/token", url_parse.urlencode({"grant_type": "refresh_token", "refresh_token": refresh_tok, **({"client_id": client_id} if client_id else {})}).encode("utf-8"), "application/x-www-form-urlencoded"))
+            try: return self._save_tokens(self._post_oauth("/oauth/token", url_parse.urlencode({"grant_type": "refresh_token", "refresh_token": refresh_tok, "resource": self.mcp_url, **({"client_id": client_id} if client_id else {})}).encode("utf-8"), "application/x-www-form-urlencoded"))
             except Exception as exc: logger.warning("Songstats token refresh failed: %s", type(exc).__name__); return ""
 
     def get_bearer_token(self) -> str:
-        """Return API key, access token, or refreshed access token from Keychain."""
-        return KeychainSecrets.get_secret(_ACCT_KEY) or KeychainSecrets.get_secret(_ACCT_TOK) or self.refresh_access_token()
+        """Return Songstats OAuth access token or refreshed OAuth token from Keychain."""
+        return KeychainSecrets.get_secret(_ACCT_TOK) or self.refresh_access_token()
     def status(self) -> dict[str, Any]:
         """Return non-secret Songstats OAuth and Keychain configuration status."""
         with self._lock: return {"state": self._state, "songstats_configured": is_songstats_configured(), "error": self._error}
