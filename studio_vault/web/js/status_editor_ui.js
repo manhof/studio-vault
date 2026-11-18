@@ -163,7 +163,7 @@ export function renderStatusEditorSection() {
 
       return el("div", { className: "status-editor-row" }, [
         swatch, nameIn, roleSel,
-        el("span", { className: "chip mono", title: `${nTracks} song(s) currently using this status` }, `${nTracks} ${nTracks === 1 ? "song" : "songs"}`),
+        el("span", { className: "chip mono status-count-chip", title: `${nTracks} song(s) currently using this status` }, `${nTracks} ${nTracks === 1 ? "song" : "songs"}`),
         el("div", { className: "status-editor-actions" }, [upBtn, dnBtn, delBtn]),
       ]);
     }));
@@ -210,10 +210,10 @@ export function renderStatusEditorSection() {
 
     const colHeaders = el("div", { className: "status-editor-header" }, [
       el("span", {}, "Color"),
-      el("span", { style: { flex: "1 1 130px" } }, "Stage Name"),
-      el("span", { className: "field-caption", style: { flex: "0 1 165px" } }, ["What It Does", helpTip("status_roles")]),
-      el("span", { className: "field-caption" }, ["Songs", helpTip("status_counts")]),
-      el("span", { style: { marginLeft: "auto" } }, "Order"),
+      el("span", {}, "Stage Name"),
+      el("span", { className: "field-caption" }, ["Stage", helpTip("status_roles")]),
+      el("span", { className: "field-caption", style: { justifyContent: "center" } }, ["Songs", helpTip("status_counts")]),
+      el("span", { style: { textAlign: "right" } }, "Order"),
     ]);
 
     host.append(
