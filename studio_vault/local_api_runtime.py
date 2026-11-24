@@ -167,8 +167,7 @@ def run_headless_readonly_api(db_path: Path, port_override: int = 0) -> int:
         prev_term = signal.signal(signal.SIGTERM, lambda *_: stop_event.set())
         prev_int = signal.signal(signal.SIGINT, lambda *_: stop_event.set())
         try:
-            while not stop_event.is_set():
-                stop_event.wait(0.25)
+            stop_event.wait()
         except KeyboardInterrupt:
             logger.info("Stopping Studio Vault headless Read-Only API...")
         finally:
