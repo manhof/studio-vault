@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-_SPEC_DIR = Path(__file__).resolve().parent
+_SPEC_DIR = Path(globals().get("__file__", Path.cwd() / "packaging" / "dmg_settings.py")).resolve().parent
 _REPO_ROOT = _SPEC_DIR.parent
 _DEFINED = globals().get("defines", {})
 
