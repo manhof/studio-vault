@@ -111,6 +111,7 @@
     "signed/unreleased",
     "signed/released",
     "archived",
+    "dj_mix_planned",
     "dj_mix_hoe",
     "dj_mix_other"
   ],
@@ -313,6 +314,7 @@
     {"key": "signed/unreleased", "label": "Signed / Unreleased", "color": "#a78bfa", "finder_tag": "Purple", "role": "signed_unreleased"},
     {"key": "signed/released", "label": "Signed / Released", "color": "#94a3b8", "finder_tag": "Gray", "role": "signed"},
     {"key": "archived", "label": "Archived", "color": "#94a3b8", "finder_tag": "Gray", "role": "archived"},
+    {"key": "dj_mix_planned", "label": "DJ Mix - Planned", "color": "#fb923c", "finder_tag": "Orange", "role": "archived"},
     {"key": "dj_mix_hoe", "label": "DJ Mix - Primary", "color": "#f87171", "finder_tag": "Red", "role": "archived"},
     {"key": "dj_mix_other", "label": "DJ Mix - Guest", "color": "#f87171", "finder_tag": "Red", "role": "archived"}
   ],

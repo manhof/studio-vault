@@ -31,7 +31,7 @@ _FINDER_ANCHORS: dict[str, tuple[int, int, int]] = {
 _HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 _MAX_STATUSES = 30
 _FALLBACK_SIGNED = frozenset({"signed/unreleased", "signed/released"})
-_FALLBACK_ARCHIVED = frozenset({"archived", "dj_mix_hoe", "dj_mix_other"})
+_FALLBACK_ARCHIVED = frozenset({"archived", "dj_mix_planned", "dj_mix_hoe", "dj_mix_other"})
 
 
 @lru_cache(maxsize=1)

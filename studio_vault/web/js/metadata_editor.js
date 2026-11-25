@@ -6,6 +6,7 @@
 import { api, coverUrl, el } from "./api.js";
 import { Bus } from "./bus.js";
 import { helpTip } from "./help_tips.js";
+import { createRadioMixSection, isRadioOrMix } from "./mix_meta_ui.js";
 import { createStoreLinkRow, createTrackReleaseLookupBar, formatLinkLabel } from "./release_lookup_ui.js";
 import { createArtworkUrlRow, createFolderRenameRow, createMultiSoundCloudEditor } from "./songstats_and_art_ui.js";
 import { S, isSignedStatus } from "./state.js";
@@ -159,6 +160,7 @@ export function renderMetadataTab(container, detail) {
   const getSearchQuery = () => [artistIn.value.trim() || detail.artist, titleIn.value.trim() || detail.title].filter(Boolean).join(" ");
   const linkRows = {};
   let scEditor = null;
+  let scFieldWrap = null;
   const expandSmartLink = async (smartUrl, btn) => {
     btn.disabled = true; btn.textContent = "Extracting...";
     try {
@@ -184,7 +186,8 @@ export function renderMetadataTab(container, detail) {
         allUrls: rel.soundcloud_links || [],
         getSearchQuery,
       });
-      return fieldWrap(formatLinkLabel(k), scEditor.node, helpTip("soundcloud_links"));
+      scFieldWrap = fieldWrap(formatLinkLabel(k), scEditor.node, helpTip("soundcloud_links"));
+      return scFieldWrap;
     }
     const row = createStoreLinkRow({
       key: k, value: linksObj[k] || "", getSearchQuery,
@@ -253,6 +256,7 @@ export function renderMetadataTab(container, detail) {
         type: mTypeSel.value || null, engineer: mEngIn.value.trim() || null,
         target_lufs: mLufsIn.value.trim() || null, notes: mNotesIn.value.trim() || null,
       },
+      mix_meta: mixSection.getMixMeta(),
     };
     try {
       await api("update_project_metadata", { project_id: projectId, fields });
@@ -260,6 +264,42 @@ export function renderMetadataTab(container, detail) {
       Bus.emit("project:refresh", { projectId });
     } catch (err) { toast(`Metadata save failed: ${err.message}`, { kind: "error" }); }
   };
+
+  const linksGrid = el("div", { className: "grid-2" }, linkNodes);
+  const releaseSection = el("section", { className: "panel-section" }, [
+    el("div", { className: "section-header" }, [
+      el("h3", { className: "field-caption" }, ["Release, Label & Store Links", helpTip("release_section")]),
+      lookupBar.buttonsNode,
+    ]),
+    lookupBar.previewNode,
+    el("div", { className: "grid-2" }, [
+      fieldWrap("Record Label", labelIn), fieldWrap("Album / EP", albumIn),
+      fieldWrap("Release Date", relDateRow, relDateBadge), fieldWrap("Catalog Number", catNumIn, helpTip("catalog_number")),
+      fieldWrap("ISRC", isrcIn, helpTip("isrc")), fieldWrap("UPC", upcIn, helpTip("upc")),
+    ]),
+    linksGrid,
+  ]);
+  const masteringSection = el("section", { className: "panel-section" }, [
+    el("h3", { className: "field-caption" }, ["Mastering Specs", helpTip("mastering_section")]),
+    el("div", { className: "grid-2" }, [
+      fieldWrap("Mastering Type", mTypeSel), fieldWrap("Mastering Engineer", mEngIn),
+      fieldWrap("Target LUFS", mLufsIn, helpTip("target_lufs")),
+    ]),
+    fieldWrap("Mastering Spec Notes", mNotesIn),
+  ]);
+  const mixSection = createRadioMixSection(detail);
+  const syncMixVisibility = () => {
+    const mixMode = isRadioOrMix(typeSel.value, detail.status);
+    releaseSection.hidden = mixMode;
+    masteringSection.hidden = mixMode;
+    mixSection.node.hidden = !mixMode;
+    if (scEditor) {
+      if (mixMode) mixSection.streamSlot.appendChild(scEditor.node);
+      else if (scFieldWrap) scFieldWrap.appendChild(scEditor.node);
+    }
+  };
+  typeSel.addEventListener("change", syncMixVisibility);
+  syncMixVisibility();
 
   container.appendChild(el("form", { className: "drawer-stack", onSubmit: onSave }, [
     el("section", { className: "panel-section" }, [
@@ -283,27 +323,9 @@ export function renderMetadataTab(container, detail) {
         fieldWrap("Genre", genreIn), fieldWrap("Bounce Date", bounceDateRow, helpTip("bounce_date")),
       ]),
     ]),
-    el("section", { className: "panel-section" }, [
-      el("div", { className: "section-header" }, [
-        el("h3", { className: "field-caption" }, ["Release, Label & Store Links", helpTip("release_section")]),
-        lookupBar.buttonsNode,
-      ]),
-      lookupBar.previewNode,
-      el("div", { className: "grid-2" }, [
-        fieldWrap("Record Label", labelIn), fieldWrap("Album / EP", albumIn),
-        fieldWrap("Release Date", relDateRow, relDateBadge), fieldWrap("Catalog Number", catNumIn, helpTip("catalog_number")),
-        fieldWrap("ISRC", isrcIn, helpTip("isrc")), fieldWrap("UPC", upcIn, helpTip("upc")),
-      ]),
-      el("div", { className: "grid-2" }, linkNodes),
-    ]),
-    el("section", { className: "panel-section" }, [
-      el("h3", { className: "field-caption" }, ["Mastering Specs", helpTip("mastering_section")]),
-      el("div", { className: "grid-2" }, [
-        fieldWrap("Mastering Type", mTypeSel), fieldWrap("Mastering Engineer", mEngIn),
-        fieldWrap("Target LUFS", mLufsIn, helpTip("target_lufs")),
-      ]),
-      fieldWrap("Mastering Spec Notes", mNotesIn),
-    ]),
+    releaseSection,
+    mixSection.node,
+    masteringSection,
     el("div", { className: "sticky-save-bar" }, [
       el("button", { type: "submit", className: "primary-btn" }, "Save Track Info"),
     ]),

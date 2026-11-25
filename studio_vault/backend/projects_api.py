@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from studio_vault import APP_NAME, __version__
+from studio_vault.backend.mix_api import merge_mix_meta_patch
 from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.config.settings import camelot_for_scale, load_static_defaults
 from studio_vault.core.activity_summary import build_latest_change
@@ -142,8 +143,9 @@ class ProjectsApiMixin:
             "genre": row.get("genre") or rel_clean.get("genre"), "bounce_date": row.get("bounce_date"),
             "als_file": row.get("als_file") or (als_name or None), "iteration": row.get("iteration"), "engine": row.get("engine"),
             "pinned_files": list(row["pinned_files"]), "pinned_mixes": list(card.pinned_mixes), "release": rel_clean,
-            "mastering": _sanitize_nested(dict(row["mastering"])), "artwork": _sanitize_nested(dict(row["artwork"])),
-            "history": _sanitize_nested(list(row["history"])), "health_status": str(row.get("health_status") or "unknown"),
+            "mastering": _sanitize_nested(dict(row["mastering"])), "artwork": _sanitize_nested(dict(row["artwork"])), "history": _sanitize_nested(list(row["history"])),
+            "demo_submissions": _sanitize_nested(list(row.get("demo_submissions") or [])), "promo_reports": _sanitize_nested(list(row.get("promo_reports") or [])), "mix_meta": _sanitize_nested(dict(row.get("mix_meta") or {})),
+            "health_status": str(row.get("health_status") or "unknown"),
             "dirty_git": bool(row["dirty_git"]), "project_dir_tilde": sanitize_tilde(row["project_dir"]),
             "song_folder_tilde": sanitize_tilde(row["song_folder"]), "git_dir_tilde": sanitize_tilde(row["git_dir"]) if row.get("git_dir") else None,
             "merged_project_dirs": [sanitize_tilde(p) for p in get_merged_project_dirs(row)],
@@ -238,8 +240,7 @@ class ProjectsApiMixin:
             if "featured_artists" in patch:
                 data["featured_artists"] = _coerce_str_list(patch["featured_artists"])
             if "additional_collaborators" in patch or "collaborators" in patch:
-                data["additional_collaborators"] = _coerce_str_list(patch.get("additional_collaborators", patch.get("collaborators")))
-                data.pop("collaborators", None)
+                data["additional_collaborators"] = _coerce_str_list(patch.get("additional_collaborators", patch.get("collaborators"))); data.pop("collaborators", None)
 
             eff_status = str(data.get("status") or row.get("status") or "spark")
             rel = dict(data["release"]) if isinstance(data.get("release"), dict) else {}
@@ -270,12 +271,10 @@ class ProjectsApiMixin:
             data["release"] = rel
 
             if isinstance(patch.get("mastering"), dict):
-                mast = dict(data["mastering"]) if isinstance(data.get("mastering"), dict) else {}
-                mast.setdefault("files", [])
-                for mk in ("type", "engineer", "target_lufs", "notes"):
-                    if mk in patch["mastering"]:
-                        mast[mk] = patch["mastering"][mk]
+                mast = dict(data["mastering"]) if isinstance(data.get("mastering"), dict) else {}; mast.setdefault("files", [])
+                mast.update({mk: patch["mastering"][mk] for mk in ("type", "engineer", "target_lufs", "notes") if mk in patch["mastering"]})
                 data["mastering"] = mast
+            merge_mix_meta_patch(data, patch)
             reconcile_als_versions_and_title(Path(str(row["project_dir"])), data)
 
         ProjectJsonSync.write_project_json(self.storage, project_id, mutator_fn=_mutate)

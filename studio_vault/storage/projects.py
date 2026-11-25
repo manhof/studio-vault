@@ -28,6 +28,7 @@ _PROJECT_COLS = (
     "genre, bounce_date, als_file, iteration, engine, "
     "featured_artists_json, collaborators_json, pinned_files_json, "
     "release_json, mastering_meta_json, artwork_json, history_json, "
+    "demo_submissions_json, promo_reports_json, mix_meta_json, "
     "meta_mtime_ns, meta_sha256, health_status, health_json, dirty_git, "
     "created_at, updated_at"
 )
@@ -84,6 +85,9 @@ def _decode_project_row(row: sqlite3.Row) -> dict[str, Any]:
         "mastering": dict(_parse_json(row["mastering_meta_json"], {})),
         "artwork": dict(_parse_json(row["artwork_json"], {})),
         "history": list(_parse_json(row["history_json"], [])),
+        "demo_submissions": list(_parse_json(row["demo_submissions_json"], [])) if "demo_submissions_json" in row.keys() else [],
+        "promo_reports": list(_parse_json(row["promo_reports_json"], [])) if "promo_reports_json" in row.keys() else [],
+        "mix_meta": dict(_parse_json(row["mix_meta_json"], {})) if "mix_meta_json" in row.keys() else {},
         "health": dict(_parse_json(row["health_json"], {})),
         "dirty_git": bool(row["dirty_git"]),
         "project_dir_tilde": sanitize_tilde(str(row["project_dir"])),
@@ -133,7 +137,7 @@ class ProjectStorageMixin:
             updated_at = str(record.get("updated_at") or now_iso)
 
             self._conn.execute(
-                f"INSERT INTO projects ({_PROJECT_COLS}) VALUES ({', '.join(['?'] * 32)}) "
+                f"INSERT INTO projects ({_PROJECT_COLS}) VALUES ({', '.join(['?'] * 35)}) "
                 f"ON CONFLICT(project_id) DO UPDATE SET {_PROJECT_UPDATE_SET};",
                 (
                     project_id, song_folder, proj_dir, git_dir, meta_path,
@@ -146,6 +150,9 @@ class ProjectStorageMixin:
                     _dump_json(rel_obj, {}), _dump_json(record.get("mastering", record.get("mastering_meta_json")), {}),
                     _dump_json(record.get("artwork", record.get("artwork_json")), {}),
                     _dump_json(record.get("history", record.get("history_json")), []),
+                    _dump_json(record.get("demo_submissions", record.get("demo_submissions_json")), []),
+                    _dump_json(record.get("promo_reports", record.get("promo_reports_json")), []),
+                    _dump_json(record.get("mix_meta", record.get("mix_meta_json")), {}),
                     record.get("meta_mtime_ns"), record.get("meta_sha256"),
                     health_status, health_json, final_dirty, created_at, updated_at,
                 ),

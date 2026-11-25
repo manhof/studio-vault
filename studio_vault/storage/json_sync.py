@@ -82,6 +82,9 @@ def _build_record_from_payload(
         "artwork": dict(data["artwork"]) if isinstance(data.get("artwork"), dict) else {},
         "merged_project_dirs": list(data["merged_project_dirs"]) if isinstance(data.get("merged_project_dirs"), list) else [],
         "history": list(data.get("history") or []),
+        "demo_submissions": list(data.get("demo_submissions") or []),
+        "promo_reports": list(data.get("promo_reports") or []),
+        "mix_meta": dict(data["mix_meta"]) if isinstance(data.get("mix_meta"), dict) else {},
         "meta_mtime_ns": mtime_ns, "meta_sha256": sha256,
         "created_at": data.get("created_at"), "updated_at": data.get("updated_at") or utc_now_iso(),
     }
@@ -182,6 +185,9 @@ class ProjectJsonSync:
                     "release": dict(row["release"]), "mastering": dict(row["mastering"]),
                     "artwork": dict(row["artwork"]), "created_at": row["created_at"] or utc_now_iso(),
                     "history": list(row["history"]),
+                    "demo_submissions": list(row.get("demo_submissions") or []),
+                    "promo_reports": list(row.get("promo_reports") or []),
+                    "mix_meta": dict(row.get("mix_meta") or {}),
                 }
 
             prev_status = str(data.get("status") or row.get("status") or "spark")

@@ -70,7 +70,7 @@ def test_wal_pragmas_permissions_and_idempotent_migrations(tmp_path: Path) -> No
         again_ver = apply_migrations(store._conn, store._lock)
         assert again_ver == LATEST_SCHEMA_VERSION
         ver_rows = store._conn.execute("SELECT COUNT(*) FROM schema_versions;").fetchall()[0][0]
-        assert int(ver_rows) == 1
+        assert int(ver_rows) == LATEST_SCHEMA_VERSION
         assert store.kv_get("probe") == {"ok": True}
     finally:
         store.close()

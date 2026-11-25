@@ -13,8 +13,10 @@ import { renderGitTab } from "./git_and_doctor.js";
 import { helpTip } from "./help_tips.js";
 import { initKeyboard, openShortcutsModal } from "./keyboard.js";
 import { renderMetadataTab } from "./metadata_editor.js";
+import { openPlanMixModal } from "./mix_meta_ui.js";
 import { closeMixLauncherPopover, openAlsOrMixPicker, renderDrawerPinnedMixes, renderMixesTab } from "./mix_launcher.js";
 import { initPlayer, playProjectBounce, seekRelative, togglePlayPause } from "./player.js";
+import { renderPromoTab } from "./promo_panel.js";
 import { renderSettingsDrawer } from "./settings_and_logs.js";
 import { promptDrawerFolderRename } from "./songstats_and_art_ui.js";
 import { S, effectiveStatuses } from "./state.js";
@@ -123,7 +125,7 @@ export function closeAllDrawers() {
 function switchProjectTab(tab) {
   S.activeProjectTab = tab || "feedback";
   document.querySelectorAll("#proj-drawer-tabs button[data-tab]").forEach((b) => b.classList.toggle("active", b.dataset.tab === S.activeProjectTab));
-  for (const key of ["feedback", "metadata", "git", "mixes"]) { if ($(`tab-${key}`)) $(`tab-${key}`).hidden = key !== S.activeProjectTab; }
+  for (const key of ["feedback", "metadata", "git", "mixes", "promo"]) { if ($(`tab-${key}`)) $(`tab-${key}`).hidden = key !== S.activeProjectTab; }
 }
 
 function renderLatestChangeBanner(detail) {
@@ -161,8 +163,7 @@ function renderProjectDrawerContents(detail, { skipFocusedMetadata = false } = {
   renderFeedbackTab($("tab-feedback"), detail);
   const metaHost = $("tab-metadata");
   if (!(skipFocusedMetadata && metaHost?.contains(document.activeElement))) renderMetadataTab(metaHost, detail);
-  renderGitTab($("tab-git"), detail);
-  renderMixesTab($("tab-mixes"), detail);
+  renderGitTab($("tab-git"), detail); renderMixesTab($("tab-mixes"), detail); renderPromoTab($("tab-promo"), detail);
 }
 
 export async function openProjectDrawer(projectId, tab = null) {
@@ -282,7 +283,7 @@ function bindShellEvents() {
   $("brand-lockup")?.addEventListener("keydown", (e) => { if (e.key === "Enter") goHome(); });
   for (const [id, mode] of [["btn-enter-board", "board"], ["btn-enter-table", "table"], ["btn-view-board", "board"], ["btn-view-table", "table"], ["btn-view-feedback", "feedback"]]) $(id)?.addEventListener("click", () => switchScreen("workspace", mode));
   for (const [id, drawer] of [["btn-watcher-pill", "watcher"], ["btn-hub-watcher", "watcher"], ["btn-demos-open", "demos"], ["btn-hub-demos", "demos"], ["btn-appearance", "appearance"], ["btn-settings", "settings"]]) $(id)?.addEventListener("click", () => openAuxDrawer(drawer));
-  for (const [id, fn] of [["btn-batch-pull", openBatchReleaseLookupModal], ["btn-hub-batch-pull", openBatchReleaseLookupModal], ["btn-combine-dups", () => openCombineDuplicatesModal()], ["btn-hub-promos", () => openAuxDrawer("demos", { mode: "signed_unreleased" })]]) $(id)?.addEventListener("click", fn);
+  for (const [id, fn] of [["btn-batch-pull", openBatchReleaseLookupModal], ["btn-hub-batch-pull", openBatchReleaseLookupModal], ["btn-combine-dups", () => openCombineDuplicatesModal()], ["btn-hub-promos", () => openAuxDrawer("demos", { mode: "signed_unreleased" })], ["btn-plan-mix", () => openPlanMixModal((d) => { upsertProjectCard(d.card); syncBoardUI(); openProjectDrawer(d.project_id, "metadata"); })]]) $(id)?.addEventListener("click", fn);
   $("btn-hub-add-folder")?.addEventListener("click", handleAddStudioFolder);
   $("btn-shortcuts")?.addEventListener("click", openShortcutsModal);
   $("btn-scan-now")?.addEventListener("click", async () => {
@@ -302,11 +303,8 @@ function bindShellEvents() {
   $("btn-rename-folder")?.addEventListener("click", () => S.activeDetail && promptDrawerFolderRename(S.activeDetail));
   $("btn-commit-dirty")?.addEventListener("click", async () => {
     if (!S.activeProjectId) return;
-    try {
-      const res = await api("git_commit_now", { project_id: S.activeProjectId, message: "Studio checkpoint" });
-      toast(res.subject || "Committed changes", { kind: "ok" });
-      await refreshProjectAndBoard({ projectId: S.activeProjectId });
-    } catch (err) { toast(err.message, { kind: "error" }); }
+    try { const res = await api("git_commit_now", { project_id: S.activeProjectId, message: "Studio checkpoint" }); toast(res.subject || "Committed changes", { kind: "ok" }); await refreshProjectAndBoard({ projectId: S.activeProjectId }); }
+    catch (err) { toast(err.message, { kind: "error" }); }
   });
   $("proj-drawer-tabs")?.addEventListener("click", (ev) => { const btn = ev.target?.closest?.("button[data-tab]"); if (btn) switchProjectTab(btn.dataset.tab); });
   window.__vaultHandleDrop = handleDroppedPaths;

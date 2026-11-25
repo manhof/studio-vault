@@ -15,8 +15,10 @@ from typing import Any
 from studio_vault.backend.catalog_and_merge_api import CatalogAndMergeApiMixin
 from studio_vault.backend.feedback_api import FeedbackApiMixin
 from studio_vault.backend.git_api import GitApiMixin
+from studio_vault.backend.mix_api import MixApiMixin
 from studio_vault.backend.player_api import PlayerApiMixin
 from studio_vault.backend.projects_api import ProjectsApiMixin
+from studio_vault.backend.promo_api import PromoApiMixin
 from studio_vault.backend.settings_api import SettingsApiMixin
 from studio_vault.backend.watcher_api import WatcherApiMixin
 from studio_vault.config.paths import expand_path, sanitize_tilde
@@ -48,6 +50,8 @@ class AppBackend(
     WatcherApiMixin,
     SettingsApiMixin,
     CatalogAndMergeApiMixin,
+    PromoApiMixin,
+    MixApiMixin,
 ):
     """Central RPC dispatcher, media path resolver, and lifecycle coordinator for Studio Vault."""
 

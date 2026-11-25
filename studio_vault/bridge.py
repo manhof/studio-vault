@@ -26,6 +26,10 @@ _IMAGE_DIALOG_TYPES: tuple[str, ...] = (
     "Images (*.png;*.jpg;*.jpeg;*.webp)",
     "All files (*.*)",
 )
+_REPORT_DIALOG_TYPES: tuple[str, ...] = (
+    "Promo Reports (*.pdf;*.csv;*.txt;*.md;*.xlsx;*.xls;*.docx;*.png;*.jpg;*.jpeg)",
+    "All files (*.*)",
+)
 _DRAGOVER_FILE_GUARD_JS: str = (
     "if (!window.__vaultDragBound) {"
     " window.__vaultDragBound = true;"
@@ -67,6 +71,7 @@ class NativeBridge:
             "choose_folder": self.choose_folder,
             "choose_audio_file": self.choose_audio_file,
             "choose_image_file": self.choose_image_file,
+            "choose_report_file": self.choose_report_file,
             "toggle_fullscreen": self.toggle_fullscreen,
             "open_in_ableton": self.open_in_ableton,
             "reveal_in_finder": self.reveal_in_finder,
@@ -132,6 +137,21 @@ class NativeBridge:
             directory=self._resolve_start_dir(directory),
             allow_multiple=False,
             file_types=_IMAGE_DIALOG_TYPES,
+        )
+        if selected and len(selected) > 0:
+            return sanitize_tilde(selected[0])
+        return None
+
+    def choose_report_file(self, directory: str = "") -> str | None:
+        """Open native macOS file picker filtered to promo feedback report formats."""
+        win = self._window_getter()
+        if win is None:
+            return None
+        selected = win.create_file_dialog(
+            _dialog_enum("OPEN"),
+            directory=self._resolve_start_dir(directory),
+            allow_multiple=False,
+            file_types=_REPORT_DIALOG_TYPES,
         )
         if selected and len(selected) > 0:
             return sanitize_tilde(selected[0])

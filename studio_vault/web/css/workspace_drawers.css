@@ -45,7 +45,7 @@
 }
 
 .drawer-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.drawer-tabs { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.drawer-tabs { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .drawer-tabs > button { text-align: center; padding: 5px 6px; }
 
 /* Track Drawer Pinned Mixes Quick-Launch Strip */
