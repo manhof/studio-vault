@@ -306,7 +306,13 @@
 .status-editor-header .field-caption { gap: 4px; flex-wrap: nowrap; }
 .song-count-head { display: inline-flex; align-items: center; justify-content: center; gap: 4px; line-height: 1.05; }
 .song-count-stack { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.status-editor-row { padding: 8px 10px; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; }
+.status-editor-row {
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--status-color, var(--bg)) 10%, var(--bg));
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  box-shadow: inset 3px 0 0 var(--status-color, transparent);
+}
 .status-editor-row .text-input, .status-editor-row .select-input { width: 100%; min-width: 0; }
 .status-editor-row .select-input { font-size: var(--fs-xs); padding: 4px 6px; }
 .status-count-chip { width: 100%; justify-content: center; font-variant-numeric: tabular-nums; }

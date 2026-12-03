@@ -149,8 +149,10 @@ function buildProjectCard(p) {
   ]));
 
   const changeAgo = fmtShortAgo(p.last_change_at);
+  const stColor = statusMeta(p.status).color;
   const card = el("article", {
-    className: `proj-card${isPlaying ? " is-playing" : ""}`, draggable: "true", dataset: { projectId: p.project_id },
+    className: `proj-card${isPlaying ? " is-playing" : ""}`, draggable: "true",
+    dataset: { projectId: p.project_id }, style: { "--status-color": stColor },
     onClick: () => Bus.emit("project:open", { projectId: p.project_id, tab: "feedback" }),
   }, [
     el("div", { className: "card-top" }, [
@@ -232,8 +234,9 @@ function renderTableView(host) {
   const lifecycle = effectiveStatuses();
   const rows = S.filteredProjects.map((p) => {
     const isPlaying = S.player.projectId === p.project_id && S.player.playing;
+    const stColor = statusMeta(p.status).color;
     const statusSel = el("select", {
-      className: "set-select small-select", onClick: (ev) => ev.stopPropagation(),
+      className: "set-select small-select", style: { borderColor: stColor }, onClick: (ev) => ev.stopPropagation(),
       onChange: (ev) => changeProjectStatus(p.project_id, ev.target.value),
     }, lifecycle.map((st) => el("option", { value: st.key, selected: p.status === st.key }, st.label)));
     const keyTxt = p.camelot && p.scale ? `${p.camelot} · ${p.scale}` : p.camelot || p.scale || "—";
@@ -251,6 +254,7 @@ function renderTableView(host) {
 
     return el("tr", {
       className: isPlaying ? "is-playing" : "", dataset: { projectId: p.project_id },
+      style: { "--status-color": stColor },
       onClick: () => Bus.emit("project:open", { projectId: p.project_id, tab: "metadata" }),
     }, [
       el("td", {}, el("strong", {}, p.title || "Untitled")),
@@ -300,7 +304,7 @@ function renderFeedbackQueue(host) {
   }
   host.appendChild(el("div", { className: "feedback-list" }, queue.map((p) => {
     const mixCount = pinnedMixCount(p);
-    return el("div", { className: "feedback-card" }, [
+    return el("div", { className: "feedback-card", style: { "--status-color": statusMeta(p.status).color } }, [
       el("div", { className: "card-top", style: { flex: "1" } }, [
         renderArtworkThumb(p),
         el("div", { className: "card-headings" }, [

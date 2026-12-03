@@ -3,7 +3,7 @@
  */
 
 export const S = {
-  version: "1.1.2",
+  version: "1.1.3",
   appName: "Studio Vault",
   screen: "hub", // "hub" | "workspace"
   viewMode: "board", // "board" | "table" | "feedback"

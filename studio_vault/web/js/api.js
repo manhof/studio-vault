@@ -97,7 +97,10 @@ export function el(tag, attrs = {}, children = []) {
     } else if (key === "dataset" && typeof val === "object") {
       Object.assign(node.dataset, val);
     } else if (key === "style" && typeof val === "object") {
-      Object.assign(node.style, val);
+      for (const [sk, sv] of Object.entries(val)) {
+        if (sk.startsWith("--")) node.style.setProperty?.(sk, sv);
+        else node.style[sk] = sv;
+      }
     } else if (key.startsWith("on") && typeof val === "function") {
       node.addEventListener(key.slice(2).toLowerCase(), val);
     } else if (val === true) {

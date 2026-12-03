@@ -179,9 +179,11 @@ export function renderStatusEditorSection() {
 
     const listEl = el("div", { className: "checklist-list" }, draft.map((row, idx) => {
       const nTracks = counts.get(row.key.toLowerCase()) || 0;
+      const rowEl = el("div", { className: "status-editor-row", style: { "--status-color": row.color } });
       const swatch = createFinderColorButton(row.color, row.finder_tag, ({ finder_tag, color }) => {
         row.finder_tag = finder_tag;
         row.color = color;
+        rowEl.style.setProperty?.("--status-color", color);
         dirty = true;
         saveBtn.className = "primary-btn small-btn";
       }, { label: row.label, disabled: saving });
@@ -212,11 +214,12 @@ export function renderStatusEditorSection() {
         },
       }, "×");
 
-      return el("div", { className: "status-editor-row" }, [
+      rowEl.append(
         swatch, nameIn, roleSel,
         el("span", { className: "chip mono status-count-chip", title: `${nTracks} ${nTracks === 1 ? "song" : "songs"} currently in "${row.label}"` }, `${nTracks}`),
-        el("div", { className: "status-editor-actions" }, [upBtn, dnBtn, delBtn]),
-      ]);
+        el("div", { className: "status-editor-actions" }, [upBtn, dnBtn, delBtn])
+      );
+      return rowEl;
     }));
 
     const addBtn = el("button", {

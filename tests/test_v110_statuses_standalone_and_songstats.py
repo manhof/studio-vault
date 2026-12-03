@@ -318,7 +318,7 @@ def test_plain_english_ux_four_hub_cards_settings_tabs_and_tooltips() -> None:
     if jsc.is_file():
         js_dir = str(REPO_ROOT / "studio_vault" / "web" / "js")
         probe = f"""
-const mk = (tag) => ({{ tagName: tag, className: "", style: {{}}, dataset: {{}}, children: [], _ev: {{}}, _at: {{}}, classList: {{ toggle(){{}}, add(){{}}, remove(){{}} }}, setAttribute(k, v){{ this._at[k] = v; }}, append(...a){{ a.flat().forEach((c) => c && typeof c === "object" && this.children.push(c)); }}, appendChild(c){{ this.children.push(c); return c; }}, addEventListener(k, f){{ this._ev[k] = f; }}, remove(){{}}, querySelector(){{ return null; }}, querySelectorAll(){{ return []; }}, set innerHTML(v){{ if (!v) this.children = []; }}, textContent: "", value: "" }});
+const mk = (tag) => ({{ tagName: tag, className: "", style: {{ _p: {{}}, setProperty(k, v){{ this._p[k] = v; }} }}, dataset: {{}}, children: [], _ev: {{}}, _at: {{}}, classList: {{ toggle(){{}}, add(){{}}, remove(){{}} }}, setAttribute(k, v){{ this._at[k] = v; }}, append(...a){{ a.flat().forEach((c) => c && typeof c === "object" && this.children.push(c)); }}, appendChild(c){{ this.children.push(c); return c; }}, addEventListener(k, f){{ this._ev[k] = f; }}, remove(){{}}, querySelector(){{ return null; }}, querySelectorAll(){{ return []; }}, set innerHTML(v){{ if (!v) this.children = []; }}, textContent: "", value: "" }});
 globalThis.window = globalThis; globalThis.location = {{ search: "?t=tok" }}; globalThis.Audio = function(){{ return {{ addEventListener(){{}}, pause(){{}} }}; }};
 globalThis.URLSearchParams = class {{ get(){{ return "tok"; }} }}; globalThis.navigator = {{}}; globalThis.localStorage = {{ getItem(){{ return null; }}, setItem(){{}} }};
 globalThis.document = {{ body: mk("body"), documentElement: mk("html"), createElement: mk, createTextNode: (t) => ({{ textContent: t }}), getElementById: () => mk("div"), querySelector: () => ({{ content: "tok" }}), querySelectorAll: () => [], addEventListener(){{}} }};
@@ -328,12 +328,17 @@ const btns = (n) => [...(n.tagName === "button" ? [n] : []), ...(n.children || [
 globalThis.fetch = async (u, o) => ({{ ok: true, json: async () => u.includes("settings_update") ? ({{ ok: true, result: {{ status_lifecycle: JSON.parse(o.body).patch.status_lifecycle, status_colors: {{}} }} }}) : ({{ ok: true, result: {{ ok: true, mode: "none", oauth_configured: false, api_key_configured: false, songstats_configured: false }} }}) }});
 import {{ S, isSignedStatus, snapToFinderTag }} from "{js_dir}/state.js"; import {{ renderStatusEditorSection }} from "{js_dir}/status_editor_ui.js"; import {{ renderSongstatsConnectBar }} from "{js_dir}/songstats_and_art_ui.js";
 (async () => {{
+  const {{ renderWorkspaceView }} = await import("{js_dir}/board.js");
   if (snapToFinderTag("#000000", "Yellow").color !== "#facc15") throw new Error("Black WIP did not heal to Yellow");
   S.settings = {{ status_lifecycle: [{{ key: "spark", label: "Spark", color: "#38bdf8", finder_tag: "Blue", role: "unsigned" }}] }};
   const ed = renderStatusEditorSection();
+  if (ed.children[3]?.children?.[0]?.style?._p?.["--status-color"] !== "#38bdf8") throw new Error("Status row missing --status-color");
   btns(ed).find((b) => tx(b).includes("Add Status"))._ev.click();
   await btns(ed).find((b) => tx(b).includes("Save Statuses"))._ev.click();
   if (S.settings.status_lifecycle.length !== 2 || !tx(ed).includes("Stage 2") || !tx(ed).includes("Song") || !tx(ed).includes("Count") || tx(ed).includes("0 songs")) throw new Error("Status editor layout or draft failed");
+  const tblHost = mk("div"); globalThis.document.getElementById = (id) => id === "board-container" ? tblHost : mk("div");
+  S.viewMode = "table"; S.filteredProjects = [{{ project_id: "p1", title: "Demo", status: "spark" }}]; renderWorkspaceView();
+  if (tblHost.children[0]?.children?.[0]?.children?.[1]?.children?.[0]?.style?._p?.["--status-color"] !== "#38bdf8") throw new Error("Table row missing --status-color");
   S.settings.status_lifecycle.push({{ key: "promo id", label: "Promo ID", color: "#a78bfa", role: "signed_unreleased" }});
   if (!isSignedStatus("promo id") || isSignedStatus("spark")) throw new Error("isSignedStatus role check failed");
   const bar = renderSongstatsConnectBar({{ songstats_configured: true, oauth_configured: true, mode: "oauth" }});
