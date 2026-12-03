@@ -12,6 +12,7 @@ from studio_vault.config.paths import expand_path, sanitize_tilde, stable_id
 from studio_vault.config.settings import AppSettings
 from studio_vault.core.release_and_mixes import get_merged_project_dirs
 from studio_vault.core.rename_sync import extract_previous_titles
+from studio_vault.core.safe_fs import safe_copy_no_clobber
 from studio_vault.storage.json_sync import ProjectJsonSync
 from studio_vault.types import BounceTrackDTO, format_timestamp
 
@@ -316,8 +317,8 @@ class BounceIndexer:
         clean_title = re.sub(r"[/\x00]", "-", str(row.get("title") or "Track")).strip()
         clean_mix, clean_type = re.sub(r"[/\x00]", "-", (mix_version or "Original Mix").strip()), (master_type or "pre-master").strip().lower()
         dest_path = (masters_dir / f"{clean_title} - {clean_mix} [{clean_type.upper()}]{ext}").resolve()
-        if src.resolve() != dest_path and subprocess.run(["cp", "-c", "-f", str(src), str(dest_path)], capture_output=True, check=False).returncode != 0:
-            shutil.copy2(src, dest_path)
+        if src.resolve() != dest_path:
+            dest_path = safe_copy_no_clobber(src, dest_path).resolve()
 
         fmt, specs, dur_sec = _probe_afinfo(dest_path)
         rel_path = os.path.relpath(str(dest_path), str(project_dir))

@@ -16,6 +16,7 @@ from typing import Any
 from studio_vault import __version__
 from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.core.release_enricher import enrich_single_project
+from studio_vault.core.safe_fs import atomic_write_bytes, move_to_trash
 from studio_vault.core.skill_bridge import SkillBridge
 from studio_vault.storage.json_sync import ProjectJsonSync
 
@@ -32,8 +33,7 @@ def _download_image_fallback(url: str, dest_path: Path, timeout: float = 12.0) -
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as resp:
             raw = resp.read()
         if len(raw) > 512:
-            with open(dest_path, "wb") as handle:
-                handle.write(raw)
+            atomic_write_bytes(dest_path, raw)
             return True
     except (OSError, http.client.HTTPException, ValueError) as exc:
         logger.warning("Artwork download failed from %s: %s", url, exc)
@@ -95,15 +95,20 @@ class LookupService:
 
         if is_remote:
             dest_path = (art_dir / "cover.jpg").resolve()
+            tmp_dest = (art_dir / f".cover_download_{os.getpid()}.jpg").resolve()
             tl = self._skill_bridge.get_lib("track_lookup")
-            dl_fn = (lambda u: bool(tl.download_artwork(u, str(dest_path)))) if (tl is not None and callable(getattr(tl, "download_artwork", None))) else (lambda u: _download_image_fallback(u, dest_path))
+            dl_fn = (lambda u: bool(tl.download_artwork(u, str(tmp_dest)))) if (tl is not None and callable(getattr(tl, "download_artwork", None))) else (lambda u: _download_image_fallback(u, tmp_dest))
             used_src = src_raw
             ok = dl_fn(used_src)
             if not ok and "geo-media.beatport.com/image_size/1400x1400/" in src_raw:
                 used_src = src_raw.replace("/image_size/1400x1400/", "/image_size/500x500/")
                 ok = dl_fn(used_src)
-            if not ok:
+            if not ok or not tmp_dest.is_file():
+                tmp_dest.unlink(missing_ok=True)
                 raise RuntimeError("Failed to download remote cover artwork.")
+            if dest_path.exists():
+                move_to_trash(dest_path)
+            os.replace(tmp_dest, dest_path)
             source_record = used_src
         else:
             src_file = expand_path(src_raw)
@@ -114,8 +119,10 @@ class LookupService:
                 raise ValueError(f"Unsupported image extension: {ext}")
             dest_path = (art_dir / f"cover{ext}").resolve()
             if src_file.resolve() != dest_path:
-                cp = subprocess.run(["cp", "-c", "-f", str(src_file), str(dest_path)], capture_output=True, check=False)
-                if cp.returncode != 0:
+                if dest_path.exists():
+                    move_to_trash(dest_path)
+                cp = subprocess.run(["cp", "-c", str(src_file), str(dest_path)], capture_output=True, check=False)
+                if cp.returncode != 0 or not dest_path.is_file():
                     shutil.copy2(src_file, dest_path)
             source_record = sanitize_tilde(src_file)
 

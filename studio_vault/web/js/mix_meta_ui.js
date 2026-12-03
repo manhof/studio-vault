@@ -120,7 +120,7 @@ export function createRadioMixSection(detail) {
 }
 
 export async function openPlanMixModal(onCreated) {
-  const titleIn = el("input", { type: "text", className: "text-input", placeholder: "e.g. House of Ed Vol. 110" });
+  const titleIn = el("input", { type: "text", className: "text-input", placeholder: "e.g. Summer Mix Vol. 12" });
   const typeSel = el("select", { className: "select-input" }, [
     el("option", { value: "dj_mix" }, "dj_mix"),
     el("option", { value: "radio_show" }, "radio_show"),

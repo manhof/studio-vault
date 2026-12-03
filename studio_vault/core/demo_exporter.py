@@ -12,6 +12,7 @@ from typing import Any, Callable
 from studio_vault.config.paths import expand_path, sanitize_tilde
 from studio_vault.config.settings import AppSettings
 from studio_vault.config.statuses import effective_demo_excluded_statuses, effective_promo_statuses
+from studio_vault.core.safe_fs import safe_copy_no_clobber
 from studio_vault.types import BounceTrackDTO, DemoCandidateDTO
 
 logger = logging.getLogger("studio_vault.core")
@@ -134,20 +135,13 @@ class DemoExporter:
             dst_path = target_root / cand.dest_filename
             method = "apfs-cow"
             if src_path.resolve() != dst_path.resolve():
-                cp = subprocess.run(
-                    ["cp", "-c", "-f", str(src_path), str(dst_path)],
-                    capture_output=True,
-                    check=False,
-                )
-                if cp.returncode != 0:
-                    shutil.copy2(src_path, dst_path)
-                    method = "copy2"
+                dst_path = safe_copy_no_clobber(src_path, dst_path)
             total_bytes += cand.file_size_bytes
             exported_files.append({
                 "project_id": cand.project_id,
                 "title": cand.title,
                 "dest_tilde": sanitize_tilde(dst_path),
-                "dest_filename": cand.dest_filename,
+                "dest_filename": dst_path.name,
                 "method": method,
                 "file_size_bytes": cand.file_size_bytes,
             })

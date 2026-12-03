@@ -63,7 +63,8 @@
 
 ## Privacy & Where Your Files Stay
 
-- **100% Local on Your Mac**: Studio Vault never uploads your music, project files, or notes to an external server. A small `project.json` summary lives inside each project folder alongside a fast local index in `~/Library/Application Support/Studio Vault/`.
+- **Local-First & Zero Telemetry**: Zero telemetry, zero analytics, and zero cloud accounts required. Studio Vault never uploads your music, project files, or mix notes to an external server. A small `project.json` summary lives inside each project folder alongside a fast local index in `~/Library/Application Support/Studio Vault/`.
+- **Strictly User-Triggered Network Features**: Outbound HTTPS requests occur only when you explicitly invoke optional features (catalog/store metadata lookup, cover art fetch, Songstats connection, or checking GitHub Releases for app updates). The optional Local Read-Only API binds exclusively to loopback (`127.0.0.1`).
 - **Mac Keychain Protection**: Optional logins or API keys for Spotify, Songlink, or Songstats are stored strictly inside macOS's built-in **Keychain** (`com.studiovault.app.catalog`) — never in plain-text files.
 
 ---
@@ -99,6 +100,10 @@ curl -s "http://127.0.0.1:48770/v1/projects?limit=25"
 
 ---
 
+## Trademarks & Non-Affiliation
+
+Studio Vault is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Ableton AG, Apple Inc., Spotify, SoundCloud, Bandcamp, Beatport, Traxsource, Songstats, or any other linked music platform. All trademarks are the property of their respective owners.
+
 ## License
 
-Released under the [MIT License](./LICENSE).
+Released under the [MIT License](./LICENSE). See [THIRD_PARTY_LICENSES.txt](./THIRD_PARTY_LICENSES.txt) for bundled open-source package notices.

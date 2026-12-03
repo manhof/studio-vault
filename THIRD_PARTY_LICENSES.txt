@@ -1,0 +1,52 @@
+Studio Vault — Third-Party Software Notices & Trademark Disclaimer
+==================================================================
+
+Studio Vault is licensed under the MIT License (see LICENSE).
+
+The standalone macOS application bundles the following open-source Python
+runtime packages. Each package remains subject to its respective license:
+
+1. pywebview (v6.2.1)
+   - License: BSD-3-Clause
+   - Source: https://github.com/r0x0r/pywebview
+   - Attribution: Copyright (c) Roman Sirokov and pywebview contributors.
+
+2. bottle (v0.13.4)
+   - License: MIT
+   - Source: https://github.com/bottlepy/bottle
+   - Attribution: Copyright (c) Marcel Hellkamp.
+
+3. proxy-tools (v0.1.0)
+   - License: MIT
+   - Source: https://github.com/jtushman/proxy_tools
+   - Attribution: Copyright (c) Jonathan Tushman.
+
+4. PyObjC (pyobjc-core, pyobjc-framework-Cocoa, pyobjc-framework-Quartz,
+   pyobjc-framework-Security, pyobjc-framework-UniformTypeIdentifiers,
+   pyobjc-framework-WebKit) (v11.1)
+   - License: MIT
+   - Source: https://github.com/ronaldoussoren/pyobjc
+   - Attribution: Copyright (c) Ronald Oussoren and PyObjC contributors.
+
+5. typing-extensions (v4.16.0)
+   - License: PSF-2.0
+   - Source: https://github.com/python/typing_extensions
+   - Attribution: Copyright (c) Python Software Foundation and contributors.
+
+Full license texts for each package are available in their upstream
+repositories and in the Python package distribution metadata.
+
+------------------------------------------------------------------
+Trademarks & Non-Affiliation Notice
+------------------------------------------------------------------
+
+Studio Vault is an independent, community-built open-source project.
+It is NOT affiliated with, endorsed by, sponsored by, or officially
+connected with Ableton AG, Apple Inc., Spotify AB, SoundCloud Global
+Limited & Co. KG, Bandcamp Inc., Beatport LLC, Traxsource, Deezer,
+Discogs, MusicBrainz, Songlink / Odesli, or Songstats.
+
+Ableton and Ableton Live are trademarks of Ableton AG.
+macOS, Finder, Apple Music, and Apple Silicon are trademarks of Apple Inc.
+All other product names, logos, and brands are the property of their
+respective owners and are used solely for identification and interoperability.

@@ -307,3 +307,18 @@
   .bucket-group-head, .batch-track-row { padding: 8px 10px; }
   .keychain-inputs-grid, .dup-side-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* About & Local Access Modal */
+.version-pill-btn { cursor: pointer; font-family: var(--mono); transition: border-color 0.14s ease, color 0.14s ease; }
+.version-pill-btn:hover { color: var(--ink); border-color: var(--accent); }
+.about-modal-body { gap: 14px; }
+.about-section { padding-top: 10px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.about-section:first-child { padding-top: 0; border-top: none; }
+.about-section h3 { margin: 0; font-size: var(--fs-s); color: var(--ink); }
+.about-copy { margin: 0; font-size: var(--fs-s); color: var(--soft); }
+.about-note { margin: 0; font-size: var(--fs-xs); }
+.about-matrix { display: flex; flex-direction: column; gap: 6px; }
+.about-matrix-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 7px; background: var(--bg); border: 1px solid var(--line); }
+.about-scope { font-size: var(--fs-xs); color: var(--ink); }
+.about-details summary { cursor: pointer; font-size: var(--fs-xs); padding: 2px 0; }
+.about-pre { margin: 6px 0 0; max-height: 180px; overflow: auto; padding: 8px; border-radius: 7px; background: var(--bg); border: 1px solid var(--line); font-size: var(--fs-xs); white-space: pre-wrap; color: var(--soft); }

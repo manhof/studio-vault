@@ -3,6 +3,7 @@
  * music service connections, storage diagnostics, and activity/error log viewer.
  */
 
+import { openAboutModal } from "./about_modal.js";
 import { api, el, fmtBytes } from "./api.js";
 import { renderKeychainQuickCard } from "./batch_lookup_modal.js";
 import { Bus } from "./bus.js";
@@ -133,6 +134,7 @@ export async function renderSettingsDrawer(container) {
     ["board", "Visual Board"], ["table", "Simple List"], ["feedback", "Mix Notes Queue"],
   ].map(([val, lbl]) => el("option", { value: val, selected: (S.settings?.default_view_mode || "board") === val }, lbl)));
   const pauseHotkeyChk = el("input", { type: "checkbox", checked: Boolean(S.settings?.pause_on_marker_hotkey) });
+  const checkUpdatesChk = el("input", { type: "checkbox", checked: Boolean(S.settings?.check_for_updates) });
 
   const savePrefs = async (extraPatch = {}, msg = "Preferences saved") => {
     try {
@@ -145,6 +147,7 @@ export async function renderSettingsDrawer(container) {
           ableton_app_path: appPathIn.value.trim(),
           default_view_mode: defaultViewSel.value,
           pause_on_marker_hotkey: pauseHotkeyChk.checked,
+          check_for_updates: checkUpdatesChk.checked,
           ...extraPatch,
         },
       });
@@ -165,6 +168,7 @@ export async function renderSettingsDrawer(container) {
     el("label", { className: "field-label" }, ["Default Songs View", defaultViewSel]),
     el("label", { className: "field-label" }, ["Ableton Live App Location", appPathIn]),
     el("label", { className: "checkbox-inline" }, [pauseHotkeyChk, "Pause music automatically when pressing M to add a note"]),
+    el("label", { className: "checkbox-inline" }, [checkUpdatesChk, "Check GitHub Releases for updates automatically at startup (opt-in)"]),
     el("button", { type: "submit", className: "primary-btn small-btn" }, "Save Preferences"),
   ]);
 
@@ -240,6 +244,13 @@ export async function renderSettingsDrawer(container) {
     el("section", { className: "panel-section" }, [
       el("div", { className: "section-header" }, [el("h3", { className: "field-caption" }, ["Library Cleanup Tools", helpTip("cleanup_tools")])]),
       renderMaintenanceActions(),
+    ]),
+    el("section", { className: "panel-section" }, [
+      el("div", { className: "section-header" }, [
+        el("h3", {}, "About & Updates"),
+        el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => openAboutModal() }, "About Studio Vault"),
+      ]),
+      el("p", { className: "muted-meta" }, `Studio Vault v${S.version || "1.1.3"} · MIT License · Local-First & Zero Telemetry`),
     ]),
   ]);
 

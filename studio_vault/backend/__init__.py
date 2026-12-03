@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from studio_vault.backend.about_and_update_api import AboutAndUpdateApiMixin
 from studio_vault.backend.catalog_and_merge_api import CatalogAndMergeApiMixin
 from studio_vault.backend.feedback_api import FeedbackApiMixin
 from studio_vault.backend.git_api import GitApiMixin
@@ -32,6 +33,7 @@ from studio_vault.core import (
     LookupService,
     SkillBridge,
 )
+from studio_vault.core.updater import UpdateManager
 from studio_vault.local_api_runtime import LocalApiController
 from studio_vault.platform import open_external_url, open_in_ableton_live, reveal_in_macos_finder
 from studio_vault.storage import GitSyncQueue, StudioStorage, utc_now_iso
@@ -43,6 +45,7 @@ _COVER_EXTS: tuple[str, ...] = ("jpg", "jpeg", "png", "webp")
 
 
 class AppBackend(
+    AboutAndUpdateApiMixin,
     ProjectsApiMixin,
     FeedbackApiMixin,
     PlayerApiMixin,
@@ -79,6 +82,7 @@ class AppBackend(
             on_committed=self._on_git_queue_committed,
         )
         self.local_api = LocalApiController(storage, lambda: self._settings, mode="gui")
+        self.update_manager = UpdateManager()
 
         self._native_callbacks: dict[str, Callable[..., Any]] = {
             "open_in_ableton": lambda als_path, ableton_app_path=None: open_in_ableton_live(
@@ -297,6 +301,14 @@ class AppBackend(
                     spot.start()
                 except (OSError, RuntimeError, ValueError) as exc:
                     logger.warning("SpotlightDiscoveryService startup error: %s", exc)
+
+        if self._settings.check_for_updates and not self._closed:
+            try:
+                upd = self.update_manager.check(force=True)
+                if upd.get("ok") and upd.get("newer") and upd.get("latest"):
+                    self.push_notice("info", "Update Available", f"Studio Vault v{upd['latest']} is available.")
+            except (OSError, RuntimeError, ValueError) as exc:
+                logger.debug("Startup update check skipped: %s", exc)
 
     def shutdown(self) -> None:
         self._closed = True

@@ -17,6 +17,8 @@ ICON_PNG = SPEC_DIR / "icon.png"
 datas = [
     (str(REPO_ROOT / "studio_vault" / "web"), "studio_vault/web"),
     (str(REPO_ROOT / "studio_vault" / "config" / "defaults.json"), "studio_vault/config"),
+    (str(REPO_ROOT / "LICENSE"), "."),
+    (str(REPO_ROOT / "THIRD_PARTY_LICENSES.txt"), "."),
 ]
 if ICON_PNG.is_file():
     datas.append((str(ICON_PNG), "packaging"))
@@ -79,6 +81,9 @@ app = BUNDLE(
         "LSMinimumSystemVersion": "13.0",
         "NSHighResolutionCapable": True,
         "NSRequiresAquaSystemAppearance": False,
+        "NSHumanReadableCopyright": (
+            "Copyright © 2026 Studio Vault Contributors. Licensed under the MIT License."
+        ),
         "NSAppleEventsUsageDescription": (
             "Studio Vault uses macOS Finder and Ableton Live events to reveal folders and open sessions."
         ),

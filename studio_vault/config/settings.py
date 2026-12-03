@@ -133,6 +133,7 @@ class AppSettings:
     local_api_enabled: bool = True
     local_api_port: int = 48770
     local_api_require_token: bool = False
+    check_for_updates: bool = False
     custom_colors: dict[str, str] = field(default_factory=dict)
     status_colors: dict[str, str] = field(default_factory=dict)
     status_lifecycle: list[dict[str, str]] = field(default_factory=list)
@@ -224,6 +225,7 @@ class AppSettings:
             local_api_enabled=bool(merged.get("local_api_enabled", True)),
             local_api_port=_clean_api_port(merged.get("local_api_port", seeded.local_api_port), default=seeded.local_api_port),
             local_api_require_token=bool(merged.get("local_api_require_token", False)),
+            check_for_updates=bool(merged.get("check_for_updates", False)),
             custom_colors=_clean_hex_map(merged.get("custom_colors"), _CUSTOM_COLOR_KEYS),
             status_colors=_clean_hex_map(merged.get("status_colors"), status_keys_lower or None),
             status_lifecycle=custom_lifecycle,
@@ -301,4 +303,5 @@ def build_seeded_settings() -> AppSettings:
         local_api_enabled=bool(defs.get("local_api_enabled", True)),
         local_api_port=_clean_api_port(defs.get("local_api_port", 48770)),
         local_api_require_token=bool(defs.get("local_api_require_token", False)),
+        check_for_updates=bool(defs.get("check_for_updates", False)),
     )

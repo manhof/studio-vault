@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from studio_vault.backend.promo_api import _copy_apfs_or_standard, _unique_dest_path
 from studio_vault.config.paths import expand_path, sanitize_tilde, stable_id, write_json_atomic
+from studio_vault.core.safe_fs import move_to_trash
 from studio_vault.storage.connection import utc_now_iso
 from studio_vault.storage.json_sync import ProjectJsonSync
 
@@ -175,6 +176,6 @@ class MixApiMixin:
             for rel in removed_rel:
                 cand = (song_folder / rel).resolve()
                 if song_folder in cand.parents and cand.is_file():
-                    cand.unlink(missing_ok=True)
+                    move_to_trash(cand)
         self.git_queue.schedule(project_id, "Removed promo material")
         return self.api_get_project_detail(project_id)  # type: ignore[attr-defined]

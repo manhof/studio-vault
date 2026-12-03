@@ -82,6 +82,7 @@
   "local_api_enabled": true,
   "local_api_port": 48770,
   "local_api_require_token": false,
+  "check_for_updates": false,
   "ableton_skill_dir": "~/.gemini/config/skills/ableton-manager",
   "legacy_demo_config_path": "~/Documents/ableton-project.mgmt/config.json",
   "ableton_app_path": "/Applications/Ableton Live 12 Suite.app",

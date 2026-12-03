@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from studio_vault.config.paths import expand_path, sanitize_tilde
+from studio_vault.core.safe_fs import move_to_trash
 from studio_vault.storage.connection import utc_now_iso
 from studio_vault.storage.json_sync import ProjectJsonSync
 
@@ -230,6 +231,6 @@ class PromoApiMixin:
             for rel in removed_rel:
                 candidate = (song_folder / rel).resolve()
                 if song_folder in candidate.parents and candidate.is_file():
-                    candidate.unlink(missing_ok=True)
+                    move_to_trash(candidate)
         self.git_queue.schedule(project_id, "Removed promo report")
         return self.api_get_project_detail(project_id)  # type: ignore[attr-defined]

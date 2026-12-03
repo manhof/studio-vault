@@ -2,6 +2,7 @@
  * Studio Vault bootstrap, Hub/Workspace router, Drawer coordinator, Drop bridge & Notice poller.
  */
 
+import { openAboutModal } from "./about_modal.js";
 import { api, el } from "./api.js";
 import { openBatchReleaseLookupModal } from "./batch_lookup_modal.js";
 import { changeProjectStatus, initBoard, renderWorkspaceView } from "./board.js";
@@ -280,6 +281,7 @@ function bindShellEvents() {
   const goHome = async () => { closeAllDrawers(); await api("close_session").catch(() => {}); switchScreen("hub"); };
   $("btn-home")?.addEventListener("click", goHome);
   $("brand-lockup")?.addEventListener("click", goHome);
+  $("app-version")?.addEventListener("click", (e) => { e.stopPropagation(); openAboutModal(); });
   $("brand-lockup")?.addEventListener("keydown", (e) => { if (e.key === "Enter") goHome(); });
   for (const [id, mode] of [["btn-enter-board", "board"], ["btn-enter-table", "table"], ["btn-view-board", "board"], ["btn-view-table", "table"], ["btn-view-feedback", "feedback"]]) $(id)?.addEventListener("click", () => switchScreen("workspace", mode));
   for (const [id, drawer] of [["btn-watcher-pill", "watcher"], ["btn-hub-watcher", "watcher"], ["btn-demos-open", "demos"], ["btn-hub-demos", "demos"], ["btn-appearance", "appearance"], ["btn-settings", "settings"]]) $(id)?.addEventListener("click", () => openAuxDrawer(drawer));

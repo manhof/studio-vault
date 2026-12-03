@@ -39,6 +39,8 @@ def _load_ignored_fragments(defs: dict[str, Any] | None = None) -> tuple[str, ..
 
 def _clone_directory_apfs(src_dir: Path, dest_dir: Path) -> None:
     """Clone directory tree via APFS Copy-on-Write (`cp -c -R`), falling back to copytree."""
+    if dest_dir.exists():
+        raise FileExistsError(f"Refusing to overwrite existing destination directory: {sanitize_tilde(dest_dir)}")
     dest_dir.parent.mkdir(parents=True, exist_ok=True)
     res = subprocess.run(
         ["cp", "-c", "-R", str(src_dir), str(dest_dir)],
