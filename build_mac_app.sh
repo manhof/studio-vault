@@ -100,6 +100,15 @@ if (( SKIP_DMG == 0 )); then
     echo "[build] Building disk image: $(basename "$DMG_OUT")"
     "$VENV_PY" -m dmgbuild -s "$REPO_ROOT/packaging/dmg_settings.py" \
       -D app="$APP_BUNDLE" "Studio Vault" "$DMG_OUT"
+    if [[ -n "${CODESIGN_IDENTITY:-}" ]]; then
+      echo "[build] Signing disk image with Developer ID identity..."
+      /usr/bin/codesign --force --timestamp --sign "$CODESIGN_IDENTITY" "$DMG_OUT"
+      if [[ -n "${NOTARY_PROFILE:-}" ]]; then
+        echo "[build] Notarizing and stapling disk image..."
+        xcrun notarytool submit "$DMG_OUT" --keychain-profile "$NOTARY_PROFILE" --wait
+        xcrun stapler staple "$DMG_OUT"
+      fi
+    fi
   else
     echo "[build] dmgbuild not installed; skipping .dmg (install requirements-dev.txt or pass --skip-dmg)." >&2
     exit 1
