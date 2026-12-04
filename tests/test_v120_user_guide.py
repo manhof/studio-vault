@@ -96,9 +96,17 @@ const findTag = (n, tag) => [...(n.tagName === tag ? [n] : []), ...(n.children |
   const host = mk("div");
   await renderHelpGuideDrawer(host);
   if (!tx(host).includes("TL;DR") || !tx(host).includes("Open Searchable PDF")) throw new Error("Guide drawer missing TL;DR or PDF button");
+  const detailsInit = findTag(host, "details");
+  if (detailsInit.length < 3) throw new Error("Expected collapsible <details> sections");
+  if (!detailsInit[0].open || detailsInit[1].open) throw new Error("Expected TL;DR open and ELI5 collapsed by default");
+  const toggleBtn = findTag(host, "button").find((b) => tx(b).includes("Expand All"));
+  if (!toggleBtn) throw new Error("Missing Expand All button");
+  toggleBtn._ev.click();
+  if (!findTag(host, "details").every((d) => d.open)) throw new Error("Expand All did not open every section");
   const searchIn = findTag(host, "input")[0];
   searchIn._ev.input({{ target: {{ value: "camelot" }} }});
   if (!tx(host).includes("How to Enter") || tx(host).includes("TL;DR")) throw new Error("Live search did not narrow results");
+  if (!findTag(host, "details").every((d) => d.open)) throw new Error("Search results should auto-expand");
   print("HELP_GUIDE_OK");
 }})().catch((e) => {{ print("ERR:" + e); quit(1); }});"""
     res = subprocess.run([str(jsc), "-m", "-e", probe], cwd=str(REPO_ROOT), capture_output=True, text=True, check=False)

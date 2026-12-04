@@ -8,17 +8,21 @@ REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "$REPO_ROOT"
 
 SKIP_DMG=0
+NO_INSTALL=0
 for arg in "$@"; do
   case "$arg" in
     --skip-dmg)
       SKIP_DMG=1
       ;;
+    --no-install)
+      NO_INSTALL=1
+      ;;
     -h|--help)
-      echo "Usage: ./build_mac_app.sh [--skip-dmg]"
+      echo "Usage: ./build_mac_app.sh [--skip-dmg] [--no-install]"
       exit 0
       ;;
     *)
-      echo "Unknown option: $arg (supported: --skip-dmg)" >&2
+      echo "Unknown option: $arg (supported: --skip-dmg, --no-install)" >&2
       exit 2
       ;;
   esac
@@ -113,6 +117,10 @@ if (( SKIP_DMG == 0 )); then
     echo "[build] dmgbuild not installed; skipping .dmg (install requirements-dev.txt or pass --skip-dmg)." >&2
     exit 1
   fi
+fi
+
+if (( NO_INSTALL == 0 )) && [[ -x "$REPO_ROOT/scripts/install_latest_app.sh" ]]; then
+  "$REPO_ROOT/scripts/install_latest_app.sh"
 fi
 
 echo "[build] Done -> $APP_BUNDLE"

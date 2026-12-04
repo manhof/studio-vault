@@ -325,9 +325,17 @@
 
 /* Searchable Help & User Guide Drawer */
 .guide-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.guide-search-row > .text-input { flex: 1 1 220px; min-width: 160px; }
+.guide-search-row > .text-input { flex: 1 1 200px; min-width: 140px; }
 .guide-callout { border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--raised)); }
 .guide-callout-local { border-left-color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, var(--raised)); }
 .guide-eli5-box { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); }
 .guide-eli5-box strong { font-size: var(--fs-s); color: var(--ink); }
 .guide-step-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-s); color: var(--soft); }
+.guide-accordion { gap: 0; }
+.guide-summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; user-select: none; }
+.guide-summary::-webkit-details-marker { display: none; }
+.guide-summary-title { font-size: var(--fs-s); font-weight: 700; color: var(--ink); text-transform: uppercase; letter-spacing: 0.05em; }
+.guide-summary:hover .guide-summary-title { color: var(--accent); }
+.guide-chevron { font-size: var(--fs-s); color: var(--muted); transition: transform 0.14s ease; flex-shrink: 0; }
+.guide-accordion:not([open]) .guide-chevron { transform: rotate(-90deg); }
+.guide-accordion-body { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; }

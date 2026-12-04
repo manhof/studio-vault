@@ -42,6 +42,8 @@ export async function renderHelpGuideDrawer(container, { tab = "guide" } = {}) {
   if (!container) return;
   let activeTab = tab === "shortcuts" ? "shortcuts" : "guide";
   let query = "";
+  const openIds = new Set(["tldr"]);
+  let toggleAllBtn = null;
   container.innerHTML = "";
   container.appendChild(el("p", { className: "muted-meta" }, "Loading Studio Vault User Guide..."));
 
@@ -53,6 +55,41 @@ export async function renderHelpGuideDrawer(container, { tab = "guide" } = {}) {
     container.appendChild(el("p", { className: "empty-hint" }, `Could not load User Guide: ${err.message}`));
     return;
   }
+
+  const allSectionIds = () => [
+    ...(guide.tldr?.heading ? ["tldr"] : []),
+    ...(guide.eli5_local?.heading ? ["eli5_local"] : []),
+    ...(guide.sections || []).map((s, idx) => s.id || `sec-${idx}`),
+  ];
+
+  const syncToggleAllLabel = () => {
+    if (!toggleAllBtn) return;
+    const ids = allSectionIds();
+    const allOpen = ids.length > 0 && ids.every((id) => openIds.has(id));
+    toggleAllBtn.textContent = allOpen ? "Collapse All" : "Expand All";
+  };
+
+  const makeCollapsible = (id, title, bodyNodes, extraClass = "") => {
+    const isSearching = Boolean(query.trim());
+    const details = el("details", {
+      className: `panel-section guide-accordion${extraClass ? ` ${extraClass}` : ""}`,
+      "data-guide-id": id,
+    }, [
+      el("summary", { className: "guide-summary" }, [
+        el("span", { className: "guide-summary-title" }, title),
+        el("span", { className: "guide-chevron", "aria-hidden": "true" }, "▾"),
+      ]),
+      el("div", { className: "guide-accordion-body" }, bodyNodes),
+    ]);
+    details.open = isSearching || openIds.has(id);
+    details.addEventListener("toggle", () => {
+      if (query.trim()) return;
+      if (details.open) openIds.add(id);
+      else openIds.delete(id);
+      syncToggleAllLabel();
+    });
+    return details;
+  };
 
   const openPdf = async (btn) => {
     btn.disabled = true;
@@ -95,17 +132,15 @@ export async function renderHelpGuideDrawer(container, { tab = "guide" } = {}) {
 
     if (showTldr) {
       const t = guide.tldr;
-      resultsHost.appendChild(el("section", { className: "panel-section guide-callout" }, [
-        el("h3", {}, t.heading),
+      resultsHost.appendChild(makeCollapsible("tldr", t.heading, [
         el("p", { className: "about-copy" }, t.summary),
         el("ul", { className: "guide-step-list" }, (t.points || []).map((pt) => el("li", {}, pt))),
-      ]));
+      ], "guide-callout"));
     }
 
     if (showEli5) {
       const e = guide.eli5_local;
-      resultsHost.appendChild(el("section", { className: "panel-section guide-callout guide-callout-local" }, [
-        el("h3", {}, e.heading),
+      resultsHost.appendChild(makeCollapsible("eli5_local", e.heading, [
         el("div", { className: "guide-eli5-box" }, [
           el("strong", {}, e.local_first_title),
           el("p", { className: "about-copy" }, e.local_first_body),
@@ -114,16 +149,17 @@ export async function renderHelpGuideDrawer(container, { tab = "guide" } = {}) {
           el("strong", {}, e.local_access_title),
           el("p", { className: "about-copy" }, e.local_access_body),
         ]),
-      ]));
+      ], "guide-callout guide-callout-local"));
     }
 
-    for (const sec of sections) {
-      resultsHost.appendChild(el("section", { className: "panel-section" }, [
-        el("h3", {}, sec.title),
+    sections.forEach((sec, idx) => {
+      const secId = sec.id || `sec-${idx}`;
+      resultsHost.appendChild(makeCollapsible(secId, sec.title, [
         sec.intro ? el("p", { className: "muted-meta" }, sec.intro) : null,
         el("ol", { className: "guide-step-list" }, (sec.steps || []).map((st) => el("li", {}, st))),
       ]));
-    }
+    });
+    syncToggleAllLabel();
   };
 
   const renderShell = () => {
@@ -144,6 +180,17 @@ export async function renderHelpGuideDrawer(container, { tab = "guide" } = {}) {
       onClick: () => openPdf(pdfBtn),
     }, "Open Searchable PDF ↗");
 
+    toggleAllBtn = el("button", {
+      type: "button", className: "ghost-btn small-btn",
+      onClick: () => {
+        const ids = allSectionIds();
+        const allOpen = ids.length > 0 && ids.every((id) => openIds.has(id));
+        if (allOpen) openIds.clear();
+        else ids.forEach((id) => openIds.add(id));
+        renderResults();
+      },
+    }, "Expand All");
+
     const topTools = activeTab === "guide"
       ? el("div", { className: "guide-search-row" }, [
         el("input", {
@@ -152,6 +199,7 @@ export async function renderHelpGuideDrawer(container, { tab = "guide" } = {}) {
           "aria-label": "Search User Guide",
           onInput: (ev) => { query = ev.target.value; renderResults(); },
         }),
+        toggleAllBtn,
         pdfBtn,
       ])
       : el("div", { className: "row-actions", style: { justifyContent: "flex-end" } }, [pdfBtn]);
