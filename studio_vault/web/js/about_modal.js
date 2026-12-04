@@ -171,7 +171,7 @@ function buildUpdateSection(info) {
 export async function openAboutModal() {
   let info = {
     app_name: "Studio Vault",
-    version: S.version || "1.1.3",
+    version: S.version || "1.2.0",
     license_name: "MIT",
     copyright: "Copyright © 2026 Studio Vault Contributors. Licensed under the MIT License.",
     warranty_summary: "Provided AS IS, without warranty of any kind, express or implied.",

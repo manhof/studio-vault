@@ -1,5 +1,5 @@
 {
-  "version": "1.1.3",
+  "version": "1.2.0",
   "finder_tag_colors": {"Blue": "#38bdf8", "Yellow": "#facc15", "Orange": "#fb923c", "Green": "#34d399", "Purple": "#a78bfa", "Gray": "#94a3b8", "Red": "#f87171"},
   "promo_export_dir": "~/Downloads/Studio Vault Promos",
   "songstats_mcp_url": "https://api.songstats.com/mcp",
@@ -230,7 +230,7 @@
     "soundcloud_links": "Save your main SoundCloud upload link, or press + Add to keep extra uploads if a record label or premiere channel also posted the song.",
     "rename_folder": "Safely renames this song's folder on your Mac to match its new title, while keeping all of your saved versions, bounces, and notes intact.",
     "combine_duplicates": "Combines two separate folders for the same song into one clean entry in Studio Vault — without moving or deleting any of your Ableton files or audio samples.",
-    "local_api": "Optional read-only address on this Mac only that lets other apps or scripts safely read your track list, BPMs, keys, and notes without changing any of your files."
+    "local_api": "Think of this as a one-way glass window on this Mac only: Studio Vault keeps all of your files locally on your computer, and this optional switch lets other helper apps on your Mac peek at your track list, BPMs, and keys without ever changing a file or exposing anything to the internet."
   },
   "theme_presets": {
     "high_contrast_dark": {

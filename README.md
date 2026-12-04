@@ -1,8 +1,10 @@
-# Studio Vault (`v1.1.3`)
+# Studio Vault (`v1.2.0`)
 
-**Version**: `1.1.3` · **Platform**: macOS 13+ (Apple Silicon & Intel) · **License**: [MIT](./LICENSE)
+**Version**: `1.2.0` · **Platform**: macOS 13+ (Apple Silicon & Intel) · **License**: [MIT](./LICENSE)
 
 **Studio Vault** is a free, standalone Mac app made for **Ableton Live** producers and DJs. It keeps all of your songs, mixes, studio bounces, mix notes, and release links organized in one visual workspace — right on your Mac, with no cloud account or subscription required.
+
+> **New to Studio Vault?** Open the app and click **`?`** in the top-right corner for the built-in searchable **User Guide** (including a 30-second TL;DR and an ELI5 explanation of Local-First & Local Access), or read the printable [Studio-Vault-User-Guide.pdf](./docs/Studio-Vault-User-Guide.pdf).
 
 ---
 

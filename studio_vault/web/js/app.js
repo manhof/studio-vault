@@ -11,8 +11,9 @@ import { openCombineDuplicatesModal, refreshDuplicateBadge } from "./duplicate_m
 import { initFeedbackPanel, openQuickMarkerPopover, renderFeedbackTab } from "./feedback_panel.js";
 import { applyFilters, initFilters, renderFilterBar } from "./filters.js";
 import { renderGitTab } from "./git_and_doctor.js";
+import { renderHelpGuideDrawer } from "./help_guide_ui.js";
 import { helpTip } from "./help_tips.js";
-import { initKeyboard, openShortcutsModal } from "./keyboard.js";
+import { initKeyboard } from "./keyboard.js";
 import { renderMetadataTab } from "./metadata_editor.js";
 import { openPlanMixModal } from "./mix_meta_ui.js";
 import { closeMixLauncherPopover, openAlsOrMixPicker, renderDrawerPinnedMixes, renderMixesTab } from "./mix_launcher.js";
@@ -61,7 +62,7 @@ function updateFooter() {
 }
 
 function updateTopbarAndHub() {
-  if ($("app-version")) $("app-version").textContent = `v${S.version || "1.1.3"}`;
+  if ($("app-version")) $("app-version").textContent = `v${S.version || "1.2.0"}`;
   const running = Boolean(S.watcher?.running);
   $("watcher-dot")?.classList.toggle("connected", running);
   if ($("watcher-label")) $("watcher-label").textContent = running ? "Folders Live" : "Folders Paused";
@@ -191,9 +192,9 @@ export function openAuxDrawer(kind, opts = {}) {
   aux.hidden = false;
   body.innerHTML = "";
   const demoTitle = opts?.mode === "signed_unreleased" ? "Share Signed Promos" : "Share Demos & Promos";
-  const titles = { watcher: "Studio Folders & Inbox", demos: demoTitle, appearance: "Colors & Text Size", settings: "Settings" };
+  const titles = { watcher: "Studio Folders & Inbox", demos: demoTitle, appearance: "Colors & Text Size", settings: "Settings", help: "Help & User Guide" };
   if ($("aux-drawer-title")) $("aux-drawer-title").textContent = titles[kind] || "Studio Vault";
-  const renderers = { watcher: renderWatcherDrawer, demos: renderDemosDrawer, appearance: renderAppearanceDrawer, settings: renderSettingsDrawer };
+  const renderers = { watcher: renderWatcherDrawer, demos: renderDemosDrawer, appearance: renderAppearanceDrawer, settings: renderSettingsDrawer, help: renderHelpGuideDrawer };
   renderers[kind]?.(body, opts);
 }
 
@@ -284,10 +285,9 @@ function bindShellEvents() {
   $("app-version")?.addEventListener("click", (e) => { e.stopPropagation(); openAboutModal(); });
   $("brand-lockup")?.addEventListener("keydown", (e) => { if (e.key === "Enter") goHome(); });
   for (const [id, mode] of [["btn-enter-board", "board"], ["btn-enter-table", "table"], ["btn-view-board", "board"], ["btn-view-table", "table"], ["btn-view-feedback", "feedback"]]) $(id)?.addEventListener("click", () => switchScreen("workspace", mode));
-  for (const [id, drawer] of [["btn-watcher-pill", "watcher"], ["btn-hub-watcher", "watcher"], ["btn-demos-open", "demos"], ["btn-hub-demos", "demos"], ["btn-appearance", "appearance"], ["btn-settings", "settings"]]) $(id)?.addEventListener("click", () => openAuxDrawer(drawer));
+  for (const [id, drawer] of [["btn-watcher-pill", "watcher"], ["btn-hub-watcher", "watcher"], ["btn-demos-open", "demos"], ["btn-hub-demos", "demos"], ["btn-appearance", "appearance"], ["btn-settings", "settings"], ["btn-shortcuts", "help"]]) $(id)?.addEventListener("click", () => openAuxDrawer(drawer));
   for (const [id, fn] of [["btn-batch-pull", openBatchReleaseLookupModal], ["btn-hub-batch-pull", openBatchReleaseLookupModal], ["btn-combine-dups", () => openCombineDuplicatesModal()], ["btn-hub-promos", () => openAuxDrawer("demos", { mode: "signed_unreleased" })], ["btn-plan-mix", () => openPlanMixModal((d) => { upsertProjectCard(d.card); syncBoardUI(); openProjectDrawer(d.project_id, "metadata"); })]]) $(id)?.addEventListener("click", fn);
   $("btn-hub-add-folder")?.addEventListener("click", handleAddStudioFolder);
-  $("btn-shortcuts")?.addEventListener("click", openShortcutsModal);
   $("btn-scan-now")?.addEventListener("click", async () => {
     toast("Scanning studio library...", { kind: "info", ttl: 1800 });
     try {

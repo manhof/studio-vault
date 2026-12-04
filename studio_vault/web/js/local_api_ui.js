@@ -120,9 +120,10 @@ export function renderLocalApiSection(initialStatus, copyClipboardFn) {
 
     const body = [
       el("div", { className: "section-header" }, [
-        el("div", { className: "row-actions" }, [el("h3", {}, "Local Read-Only API (/v1)"), helpTip("local_api")]),
+        el("div", { className: "row-actions" }, [el("h3", {}, "Local-First & Read-Only Access (/v1)"), helpTip("local_api")]),
         el("span", { className: tone.cls }, tone.label),
       ]),
+      el("p", { className: "muted-meta" }, "Your music, notes, and backups always stay on this Mac (never in the cloud). Turning this on opens a safe one-way window on this Mac only so other apps or scripts on your computer can read your track list, BPMs, and keys without ever editing your files."),
       el("div", { className: "pill-row" }, [
         el("span", { className: "chip mono" }, "GET/HEAD Only · SQLite Read-Only"),
         el("span", { className: "chip mono" }, st.require_token ? "Auth: Bearer Token" : "Auth: Open Loopback"),

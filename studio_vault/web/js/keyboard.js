@@ -2,7 +2,7 @@
  * Layered Studio Vault keyboard shortcut router with modal, drawer, and input guards.
  */
 
-import { api, el } from "./api.js";
+import { api } from "./api.js";
 import { undoLastStatusMove } from "./board.js";
 import { Bus } from "./bus.js";
 import { openQuickMarkerPopover } from "./feedback_panel.js";
@@ -13,22 +13,9 @@ import { closeOpenMultiSelect, isMultiSelectOpen } from "./multiselect.js";
 import { seekRelative, togglePlayPause } from "./player.js";
 import { S } from "./state.js";
 import { adjustFontScale, resetFontScale } from "./theme.js";
-import { closeActiveModal, isModalOpen, modal } from "./toasts.js";
+import { closeActiveModal, isModalOpen } from "./toasts.js";
 
 let bound = false;
-
-const SHORTCUT_ROWS = [
-  ["Space", "Play / pause active studio bounce"],
-  ["M", "Drop timestamped @ MM:SS feedback marker"],
-  ["← / →", "Seek ±5s (hold Shift for ±15s)"],
-  ["Z", "Undo last project status change"],
-  ["1 / 2 / 3", "Switch Board / Table / Open Feedback view"],
-  ["/", "Jump to Workspace search bar"],
-  ["⌘+ / ⌘- / ⌘0", "Increase, decrease, or reset UI font scale (12px–22px)"],
-  ["Esc", "Close active modal, popover, or workspace drawer"],
-  ["H or ?", "Open keyboard shortcuts reference"],
-  ["⌘F", "Toggle native macOS fullscreen window"],
-];
 
 function isTextEditableTarget(target) {
   if (!target || !(target instanceof HTMLElement)) return false;
@@ -43,18 +30,7 @@ function isTextEditableTarget(target) {
 }
 
 export function openShortcutsModal() {
-  const rows = SHORTCUT_ROWS.map(([keys, desc]) =>
-    el("div", { className: "als-row" }, [
-      el("kbd", {}, keys),
-      el("span", { style: { color: "var(--soft)", fontSize: "var(--fs-s)" } }, desc),
-    ])
-  );
-  const body = el("div", { className: "root-list" }, rows);
-  return modal({
-    title: "Keyboard Shortcuts",
-    body,
-    buttons: [{ label: "Done", value: true, primary: true }],
-  });
+  Bus.emit("drawer:open", { drawer: "help" });
 }
 
 function handleKeydown(ev) {

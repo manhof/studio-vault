@@ -322,3 +322,12 @@
 .about-scope { font-size: var(--fs-xs); color: var(--ink); }
 .about-details summary { cursor: pointer; font-size: var(--fs-xs); padding: 2px 0; }
 .about-pre { margin: 6px 0 0; max-height: 180px; overflow: auto; padding: 8px; border-radius: 7px; background: var(--bg); border: 1px solid var(--line); font-size: var(--fs-xs); white-space: pre-wrap; color: var(--soft); }
+
+/* Searchable Help & User Guide Drawer */
+.guide-search-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.guide-search-row > .text-input { flex: 1 1 220px; min-width: 160px; }
+.guide-callout { border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--raised)); }
+.guide-callout-local { border-left-color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, var(--raised)); }
+.guide-eli5-box { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--line); }
+.guide-eli5-box strong { font-size: var(--fs-s); color: var(--ink); }
+.guide-step-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-s); color: var(--soft); }

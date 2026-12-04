@@ -1,0 +1,116 @@
+{
+  "title": "Studio Vault User Guide",
+  "subtitle": "A plain-English guide to organizing songs, saving automatic backups, and keeping everything safely on your Mac.",
+  "tldr": {
+    "heading": "TL;DR — What Studio Vault Does (In 30 Seconds)",
+    "summary": "Think of Studio Vault as a visual organizer, audio player, sticky-note pad, and automatic safety backup for creative music projects on your Mac. Even if you don't know technical audio jargon, it turns messy computer folders into one clean board where you can see every project, press Play to listen, write notes at exact moments in a recording, and never lose your work.",
+    "points": [
+      "See every project on one visual board (like sticky notes sorted from 'New Idea' to 'Finished & Released') instead of digging through folders.",
+      "Press Play on any project to hear the latest audio export and leave notes pinned to exact timestamps (like '01:24 — turn vocals up').",
+      "Save automatic restore points in the background every time you hit Save in Ableton Live, so you can see what changed and undo mistakes anytime.",
+      "Copy finished demos or promos into one clean folder with one click when you are ready to share them with friends, labels, or DJs."
+    ]
+  },
+  "eli5_local": {
+    "heading": "ELI5: What 'Local-First' & 'Local Access' Mean",
+    "local_first_title": "Local-First (Like a Filing Cabinet in Your Own Room)",
+    "local_first_body": "Instead of uploading your songs to someone else's cloud website, Studio Vault keeps 100% of your music, notes, and backups right on your Mac in normal folders you can open in Finder anytime. It works offline on a plane, requires zero monthly subscriptions, and if you ever stop using Studio Vault, all of your original files are still sitting untouched on your computer.",
+    "local_access_title": "Local Access (A One-Way Window on This Mac Only)",
+    "local_access_body": "Studio Vault also has an optional 'Read-Only Local Access' switch in Settings -> Advanced. Imagine a one-way glass window that only exists inside your own computer: other helper apps or scripts running on THIS Mac can peek at your track list, BPMs, and keys to help you, without ever being able to edit or delete your files. Nobody on the internet or Wi-Fi can see it, and you can turn it off or lock it with a password anytime."
+  },
+  "sections": [
+    {
+      "id": "getting-started",
+      "title": "1. Getting Started in 3 Easy Steps",
+      "tags": ["start", "setup", "install", "folder", "ableton", "beginner"],
+      "intro": "You can be up and running in less than two minutes — no setup wizards or accounts required.",
+      "steps": [
+        "Step 1 — Open Studio Vault: Drag Studio Vault.app into Applications and open it (or double-click Start Studio Vault.command if running from source).",
+        "Step 2 — Add Your Ableton Folder: On the Home Screen under '02 / Folders & Backups', click 'Add Music Folder' and pick the main folder where you save your Ableton projects.",
+        "Step 3 — Open Your Board: Click 'Open Board' (or 'List View') under '01 / Your Music'. Your songs appear automatically, sorted by stage and color."
+      ]
+    },
+    {
+      "id": "enter-info",
+      "title": "2. How to Enter & Edit Track Information",
+      "tags": ["edit", "enter", "metadata", "title", "artist", "bpm", "key", "camelot", "release date", "links", "artwork", "cover", "collaborators", "label"],
+      "intro": "Click any song card (in Board View) or row (in List View) to open its side panel, then click the 'Track Info' tab.",
+      "steps": [
+        "Title, Artist & Collaborators: Type the song title, main artist, featured artists, collaborators, or remixer. Studio Vault automatically cleans up formatting and lets you filter by collaborator later.",
+        "Project Type & Stage: Choose whether the song is an Original, Remix, Bootleg, Edit, Radio Show, or DJ Mix, and pick its stage from the top dropdown (or drag cards between columns on the Board).",
+        "BPM & Musical Key: Enter the tempo (BPM) and musical key (for example, 'A Minor'). Studio Vault automatically calculates the matching DJ Camelot code (like '8A').",
+        "Record Label, Release Date & Store Links: For signed or released songs, enter your label, album, ISRC/UPC, release date, and Spotify / Apple Music / Beatport / SoundCloud links — or click 'Auto-Fill Release Info' to look them up automatically.",
+        "Cover Artwork: Drag and drop any JPG/PNG image right onto the open song panel, click 'Choose Image', or paste a cover image URL.",
+        "Save Changes: Click 'Save Track Info' at the bottom of the panel. Changes save instantly to the song's project.json file and queue a clean backup commit."
+      ]
+    },
+    {
+      "id": "home-cards",
+      "title": "3. What the 4 Home Screen Cards Do",
+      "tags": ["home", "hub", "board", "list", "watcher", "demos", "promos", "releases", "songstats"],
+      "intro": "Click the Home icon in the top-left corner anytime to jump between the 4 main studio workflows.",
+      "steps": [
+        "01 / Your Tracks: Open your catalog as a color-coded visual Board, a sortable List View, or the Mix Notes queue.",
+        "02 / Folders & Backups: Manage which Ableton folders Studio Vault watches, check the New Song Inbox for loose .als files on your Mac, and keep automatic save backups running.",
+        "03 / Promo Sharing: Click 'Share Unsigned Demos' to copy your newest unfinished tracks into ~/Downloads/Studio Vault Demos, or click 'Share Signed Promos' to copy signed-but-unreleased tracks into ~/Downloads/Studio Vault Promos. Copying uses almost zero extra disk space on modern Macs.",
+        "04 / Released Music: Click 'Find Release Info' to scan your released songs across public music stores (and optional Songstats / Spotify) to fill in missing cover art, release dates, labels, and store links."
+      ]
+    },
+    {
+      "id": "stages-and-colors",
+      "title": "4. Customizing Stages & Finder's 7 Folder Colors",
+      "tags": ["status", "stage", "color", "finder", "tag", "rename", "reorder", "delete", "unsigned", "signed", "archived"],
+      "intro": "Open Settings (gear icon in top-right) -> General -> Workflow Statuses & Colors to make the board match your personal workflow.",
+      "steps": [
+        "Why There Are 7 Colors: macOS Finder only supports 7 tag colors (Blue, Yellow, Orange, Green, Purple, Gray, Red). Click any row's color dot to pick one — Studio Vault tints the row in-app AND applies that matching color tag to your song and Ableton project folders in Finder.",
+        "Rename, Reorder or Add Stages: Edit any stage name, use the up/down arrows to change column order, or click '+ Add Status'. Removing a stage that still has songs asks where to move those songs first so nothing is lost.",
+        "The 4 Stage Behaviors ('Stage' Dropdown): Choose Unsigned / In Progress (included in Share Unsigned Demos), Signed / Unreleased (included in Share Signed Promos & keeps release dates), Signed / Released (included in Find Release Info & Links), or Archived / Other (hidden from sharing and lookups)."
+      ]
+    },
+    {
+      "id": "player-and-notes",
+      "title": "5. Listening to Bounces & Dropping Mix Notes",
+      "tags": ["play", "audio", "bounce", "waveform", "notes", "markers", "timestamp", "feedback", "mix", "cut", "als"],
+      "intro": "Studio Vault automatically finds your exported WAV, AIFF, FLAC, and MP3 bounces inside each song's Masters or Demos folder (plus any External Bounce Folders you add in Settings).",
+      "steps": [
+        "Play Any Track: Click the Play button on a card or row (or press Space). Click anywhere along the bottom waveform to jump straight to that moment.",
+        "Drop Timestamped Mix Notes: Press 'M' while listening (or click '+ Add Mix Note' in the Mix Notes tab) to pin a note to the exact second (e.g., '@ 02:10 — tame hi-hat'). Check the box when you fix it.",
+        "Launch Alternate Mix Cuts: Open the 'Mixes & Health' tab to pin Extended Mix, Radio Edit, Dub, or Instrumental .als files under one song card and launch any cut in Ableton Live in one click."
+      ]
+    },
+    {
+      "id": "health-and-cleanup",
+      "title": "6. Backups, Project Health & Tidy Tools",
+      "tags": ["backup", "git", "diff", "version", "history", "health", "doctor", "plugins", "samples", "rename", "duplicates"],
+      "intro": "Keep your Ableton sessions safe and easy to open months or years later.",
+      "steps": [
+        "Version History & Plain-English Diffs: Open a song's 'Version History' tab to see every automatic backup saved when you pressed Cmd+S in Ableton, and compare any two versions to see what BPM, key, plugins, tracks, or volumes changed.",
+        "Project Health Check: In 'Mixes & Health', click 'Check Health' to verify all audio samples and AU / VST3 / VST plugins used in your Ableton set are installed on this Mac.",
+        "Rename Folder & Combine Duplicates: Click 'Rename Folder...' in a song's header to safely rename its Mac folder to match a new title, or click 'Combine Duplicates' in the topbar to merge two separate folders for the same song without deleting any files."
+      ]
+    },
+    {
+      "id": "privacy-and-faq",
+      "title": "7. Privacy, Keychain & Troubleshooting",
+      "tags": ["privacy", "keychain", "songstats", "spotify", "offline", "logs", "advanced", "help", "reset"],
+      "intro": "Everything is designed to stay private, reversible, and easy to troubleshoot.",
+      "steps": [
+        "Passwords & API Keys: Optional Songstats, Spotify, or Songlink credentials are saved inside your Mac's built-in Keychain — never in plain-text files.",
+        "Appearance & Text Size: Click 'Colors & Text' (Aa) in the topbar or press Cmd+ / Cmd- / Cmd0 to change themes and make text larger or smaller.",
+        "Need Help? Open Settings -> Advanced -> Activity & Error Log and click 'Copy Log' to share a clean, privacy-safe summary of what happened."
+      ]
+    }
+  ],
+  "shortcuts": [
+    ["Space", "Play or pause the current audio bounce"],
+    ["M", "Drop a timestamped @ MM:SS mix note at the playhead"],
+    ["Left / Right", "Jump back or forward 5 seconds (hold Shift for 15s)"],
+    ["Z", "Undo your last track stage move"],
+    ["1 / 2 / 3", "Switch between Board, List, and Mix Notes views"],
+    ["/", "Jump straight to the search bar"],
+    ["Cmd+ / Cmd- / Cmd0", "Make text bigger, smaller, or reset to default size"],
+    ["H or ?", "Open this Help & User Guide panel"],
+    ["Cmd+F", "Toggle native macOS fullscreen window"],
+    ["Esc", "Close the open popup, menu, or side panel"]
+  ]
+}

@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import secrets
+import subprocess
 import threading
 from collections import deque
 from typing import TYPE_CHECKING, Any
 
+from studio_vault.config.paths import bundle_dir, sanitize_tilde
 from studio_vault.config.settings import AppSettings
 from studio_vault.config.statuses import effective_status_lifecycle, reassign_deleted_status
 from studio_vault.core.songstats_mcp import SONGSTATS_OAUTH
@@ -226,3 +228,18 @@ class SettingsApiMixin:
             "settings": self._settings.to_dict(),
             "projects": self.storage.list_project_cards(),
         }
+
+    def api_open_user_guide_pdf(self) -> dict[str, Any]:
+        """Open the bundled searchable Studio Vault User Guide PDF in macOS Preview."""
+        base = bundle_dir()
+        cands = (
+            base / "docs" / "Studio-Vault-User-Guide.pdf",
+            base.parent / "docs" / "Studio-Vault-User-Guide.pdf",
+        )
+        pdf_path = next((p for p in cands if p.is_file()), None)
+        if pdf_path is None:
+            raise FileNotFoundError("User Guide PDF not found in this Studio Vault installation.")
+        res = subprocess.run(["/usr/bin/open", str(pdf_path)], capture_output=True, check=False)
+        if res.returncode != 0:
+            raise RuntimeError("macOS could not open Studio-Vault-User-Guide.pdf.")
+        return {"ok": True, "path_tilde": sanitize_tilde(pdf_path)}

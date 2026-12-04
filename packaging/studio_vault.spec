@@ -24,6 +24,9 @@ if ICON_PNG.is_file():
     datas.append((str(ICON_PNG), "packaging"))
 if ICON_ICNS.is_file():
     datas.append((str(ICON_ICNS), "packaging"))
+GUIDE_PDF = REPO_ROOT / "docs" / "Studio-Vault-User-Guide.pdf"
+if GUIDE_PDF.is_file():
+    datas.append((str(GUIDE_PDF), "docs"))
 
 a = Analysis(
     [str(REPO_ROOT / "main.py")],
