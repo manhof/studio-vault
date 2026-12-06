@@ -71,12 +71,16 @@ ZIP_OUT="$REPO_ROOT/dist/Studio-Vault-${VERSION}-macOS.zip"
 DMG_OUT="$REPO_ROOT/dist/Studio-Vault-${VERSION}.dmg"
 
 echo "[release] Building, signing, and notarizing Studio Vault ${TAG}..."
-./build_mac_app.sh
+./build_mac_app.sh --no-install
 
 echo "[release] Verifying Gatekeeper acceptance & stapled tickets..."
 spctl --assess --type execute --verbose=4 "$APP_BUNDLE"
 xcrun stapler validate "$APP_BUNDLE"
 xcrun stapler validate "$DMG_OUT"
+
+if [[ -x "$REPO_ROOT/scripts/install_latest_app.sh" ]]; then
+  "$REPO_ROOT/scripts/install_latest_app.sh"
+fi
 
 if (( DRY_RUN == 1 )); then
   echo "[release] Dry run complete! Verified artifacts:"

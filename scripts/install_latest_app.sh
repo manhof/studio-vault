@@ -15,6 +15,7 @@ DRY_RUN=0
 PIN_DOCK=0
 LAUNCH_APP=0
 CLEAN_DOWNLOADS=0
+KEEP_SOURCE=0
 
 for arg in "$@"; do
   case "$arg" in
@@ -22,8 +23,9 @@ for arg in "$@"; do
     --pin-dock) PIN_DOCK=1 ;;
     --launch) LAUNCH_APP=1 ;;
     --clean-downloads) CLEAN_DOWNLOADS=1 ;;
+    --keep-source) KEEP_SOURCE=1 ;;
     -h|--help)
-      echo "Usage: ./scripts/install_latest_app.sh [--dry-run] [--pin-dock] [--launch] [--clean-downloads]"
+      echo "Usage: ./scripts/install_latest_app.sh [--dry-run] [--pin-dock] [--launch] [--clean-downloads] [--keep-source]"
       exit 0
       ;;
     *)
@@ -116,6 +118,15 @@ LSREG="/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServic
 if [[ -x "$LSREG" ]]; then
   run_step "$LSREG" -u "$SOURCE_APP" >/dev/null 2>&1 || true
   run_step "$LSREG" -f "$TARGET_APP" >/dev/null 2>&1 || true
+fi
+
+# 5b. Prevent Spotlight from indexing dist/ and remove the duplicate build bundle once installed.
+if [[ -d "$DIST_DIR" ]]; then
+  run_step /usr/bin/touch "$DIST_DIR/.metadata_never_index"
+  if (( KEEP_SOURCE == 0 )) && [[ "$SOURCE_APP" == "$DIST_DIR/"* && "$SOURCE_APP" != "$TARGET_APP" ]]; then
+    echo "[install] Removing duplicate build bundle: dist/$APP_NAME"
+    run_step /bin/rm -rf "$SOURCE_APP" "$DIST_DIR/Studio Vault"
+  fi
 fi
 
 # 6. Keep macOS Dock shortcut pointed at /Applications/Studio Vault.app (and optionally pin it).
