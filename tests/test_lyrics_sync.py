@@ -32,7 +32,7 @@ def test_migration_v4_adds_lyrics_json_column(tmp_path: Path) -> None:
     conn = sqlite3.connect(str(db_path))
     conn.row_factory = sqlite3.Row
     ver = apply_migrations(conn)
-    assert ver == LATEST_SCHEMA_VERSION == 4
+    assert ver == LATEST_SCHEMA_VERSION and ver >= 4
     cols = {r[1] for r in conn.execute("PRAGMA table_info(projects);").fetchall()}
     assert "lyrics_json" in cols
     conn.close()

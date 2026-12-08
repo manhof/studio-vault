@@ -177,3 +177,34 @@ def test_batch_add_list_and_group_update_demo_submissions(tmp_path: Path) -> Non
     finally:
         backend.shutdown()
         storage.close()
+
+
+def test_bootleg_flag_excludes_from_demos_and_youtube_link_persists(tmp_path: Path) -> None:
+    storage, backend, pid, _song_dir, proj_dir = _make_project(tmp_path)
+    try:
+        wav = proj_dir / "Track (Bootleg Flip).wav"
+        wav.write_bytes(b"RIFFDATA")
+        with storage.transaction():
+            storage._conn.execute(
+                "INSERT INTO bounces (bounce_id, project_id, source_kind, mix_version, master_type, display_name, "
+                "file_path, bounce_file_key, content_key, format, specs, duration_sec, file_size_bytes, pcm, mtime_ns) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                ("b_boot", pid, "managed_master", "Main", "self-master", wav.stem, str(wav), wav.name, "ck_b", "WAV", "48k", 180.0, 8, 1, 200),
+            )
+
+        assert len(backend.api_export_demos_preview(mode="unsigned")) == 1
+
+        backend.api_update_project_metadata(pid, fields={
+            "is_bootleg": True,
+            "release": {"links": {"youtube": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}},
+        })
+        detail = backend.api_get_project_detail(pid)
+        assert detail["is_bootleg"] is True
+        assert detail["release"]["links"]["youtube"] == "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+
+        # Excluded from demos by default, included only when include_bootlegs=True
+        assert backend.api_export_demos_preview(mode="unsigned") == []
+        assert len(backend.api_export_demos_preview(mode="unsigned", include_bootlegs=True)) == 1
+    finally:
+        backend.shutdown()
+        storage.close()

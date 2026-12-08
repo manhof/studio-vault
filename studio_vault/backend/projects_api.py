@@ -139,7 +139,7 @@ class ProjectsApiMixin:
             "folder_rename_available": folder_rename_ok, "folder_mismatch": bool(folder_rename_ok and has_folder_title_mismatch(row)), "artist": card.artist, "featured_artists": list(card.featured_artists),
             "collaborators": list(card.collaborators), "additional_collaborators": list(card.collaborators),
             "remixer": card.remixer, "user_role": card.user_role, "collaborator_pool": list(card.collaborator_pool),
-            "project_type": str(row.get("project_type") or "original"), "status": str(row.get("status") or "spark"),
+            "project_type": str(row.get("project_type") or "original"), "is_bootleg": bool(card.is_bootleg), "status": str(row.get("status") or "spark"),
             "bpm": card.bpm, "scale": card.scale, "camelot": card.camelot,
             "genre": row.get("genre") or rel_clean.get("genre"), "bounce_date": row.get("bounce_date"),
             "als_file": row.get("als_file") or (als_name or None), "iteration": row.get("iteration"), "engine": row.get("engine"),
@@ -229,8 +229,8 @@ class ProjectsApiMixin:
             for k in ("artist", "remixer", "bounce_date"):
                 if k in patch:
                     data[k] = _clean_opt_str(patch[k])
-            if "project_type" in patch and patch["project_type"]:
-                data["project_type"] = str(patch["project_type"]).strip().lower()
+            if "project_type" in patch and patch["project_type"]: data["project_type"] = str(patch["project_type"]).strip().lower()
+            if "is_bootleg" in patch: data["is_bootleg"] = bool(patch["is_bootleg"]) or str(data.get("project_type") or "").strip().lower() == "bootleg"
             if "status" in patch and patch["status"]:
                 data["status"] = self.skill_bridge.normalize_status(str(patch["status"]))
             if "bpm" in patch:
@@ -339,11 +339,11 @@ class ProjectsApiMixin:
                 skipped.append({"path": tilde_p, "reason": sanitize_tilde(str(exc))})
         return {"imported_bounces": imported_bounces, "updated_artwork": updated_artwork, "tracked_projects": tracked_projects, "skipped": skipped, "projects": self.storage.list_project_cards()}
 
-    def api_export_demos_preview(self, excluded_statuses: list[str] | None = None, mode: str = "unsigned") -> list[DemoCandidateDTO]:
-        return self.demo_exporter.preview_candidates(excluded_statuses=excluded_statuses, mode=mode)
+    def api_export_demos_preview(self, excluded_statuses: list[str] | None = None, mode: str = "unsigned", include_bootlegs: bool = False) -> list[DemoCandidateDTO]:
+        return self.demo_exporter.preview_candidates(excluded_statuses=excluded_statuses, mode=mode, include_bootlegs=bool(include_bootlegs))
 
-    def api_export_demos_run(self, project_ids: list[str] | None = None, dest_dir: str | None = None, mode: str = "unsigned", selections: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-        result = self.demo_exporter.export_demos(dest_dir=dest_dir, project_ids=project_ids, mode=mode, selections=selections)
+    def api_export_demos_run(self, project_ids: list[str] | None = None, dest_dir: str | None = None, mode: str = "unsigned", selections: list[dict[str, Any]] | None = None, include_bootlegs: bool = False) -> dict[str, Any]:
+        result = self.demo_exporter.export_demos(dest_dir=dest_dir, project_ids=project_ids, mode=mode, selections=selections, include_bootlegs=bool(include_bootlegs))
         label = "Promos" if str(mode or "").strip().lower() in ("signed_unreleased", "promo", "promos") else "Demos"
         self.push_notice("ok", f"{label} Exported", f"Exported {result['exported_count']} track(s) to {result['dest_dir_tilde']}.")  # type: ignore[attr-defined]
         return result

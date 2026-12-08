@@ -12,7 +12,7 @@ from studio_vault.config.settings import AppSettings, load_static_defaults
 
 logger = logging.getLogger("studio_vault.core.connectors")
 _SAFARI_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.6 Safari/605.1.15"
-_DEFAULT_LINKS = ("spotify", "apple_music", "soundcloud", "beatport", "traxsource", "bandcamp", "smart_link")
+_DEFAULT_LINKS = ("spotify", "apple_music", "soundcloud", "youtube", "beatport", "traxsource", "bandcamp", "smart_link")
 _STOPWORDS = frozenset({"mix", "original", "extended", "radio", "edit", "club", "dub", "remix", "bootleg", "feat", "ft", "version", "the", "a", "an", "to", "be", "in", "on", "of", "at", "by", "for", "with", "from", "and", "or"})
 _MIX_TAG_RE = re.compile(r"\s*\[[^\]]*\]|\s*\([^)]*(?:extended|radio|original|club|dub|instrumental|acapella|bootleg|remix|edit|vip|rework|flip|mashup|version|mix|master|feat\.?|ft\.?)[^)]*\)", re.I)
 _HYPHEN_MIX_RE = re.compile(r"\s+-\s+(?:extended|radio|original|club|dub|instrumental|bootleg|remix|edit|mashup).*$", re.I)
@@ -31,6 +31,7 @@ _STORE_PATTERNS: tuple[tuple[str, re.Pattern[str], bool], ...] = (
     ("beatport", re.compile(r"https://(?:www\.)?beatport\.com/(?:track|release)/[^\s\"'<>\\)]+"), True),
     ("traxsource", re.compile(r"https://(?:www\.)?traxsource\.com/(?:track|title)/\d+/[^\s\"'<>\\)]+"), True),
     ("bandcamp", re.compile(r"https://[a-z0-9-]+\.bandcamp\.com/(?:track|album)/[^\s\"'<>\\)]+", re.I), True),
+    ("youtube", re.compile(r"https://(?:(?:www\.|music\.)?youtube\.com/watch\?v=[A-Za-z0-9_-]+|youtu\.be/[A-Za-z0-9_-]+)", re.I), False),
 )
 _SPOTIFY_LOCK, _SPOTIFY_CACHE = threading.Lock(), {"token": "", "expires_at": 0.0, "cred_sig": ""}
 

@@ -70,6 +70,7 @@ class ProjectCardSummary:
     user_role: str = "artist"
     collaborator_pool: tuple[str, ...] = field(default_factory=tuple)
     pinned_mixes: tuple[PinnedMixDTO, ...] = field(default_factory=tuple)
+    is_bootleg: bool = False
 
 
 @dataclass(frozen=True)

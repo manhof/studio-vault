@@ -87,6 +87,7 @@ def _build_record_from_payload(
         "promo_reports": list(data.get("promo_reports") or []),
         "mix_meta": dict(data["mix_meta"]) if isinstance(data.get("mix_meta"), dict) else {},
         "lyrics": dict(data["lyrics"]) if isinstance(data.get("lyrics"), dict) else {},
+        "is_bootleg": bool(data.get("is_bootleg")) or str(data.get("project_type") or "").strip().lower() == "bootleg",
         "meta_mtime_ns": mtime_ns, "meta_sha256": sha256,
         "created_at": data.get("created_at"), "updated_at": data.get("updated_at") or utc_now_iso(),
     }
@@ -194,8 +195,7 @@ class ProjectJsonSync:
                     "history": list(row["history"]),
                     "demo_submissions": list(row.get("demo_submissions") or []),
                     "promo_reports": list(row.get("promo_reports") or []),
-                    "mix_meta": dict(row.get("mix_meta") or {}),
-                    "lyrics": dict(row.get("lyrics") or {}),
+                    "mix_meta": dict(row.get("mix_meta") or {}), "lyrics": dict(row.get("lyrics") or {}), "is_bootleg": bool(row.get("is_bootleg")),
                 }
 
             prev_status = str(data.get("status") or row.get("status") or "spark")

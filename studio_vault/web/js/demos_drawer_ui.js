@@ -62,6 +62,7 @@ export async function renderDemosDrawer(container, { mode = "unsigned" } = {}) {
   const chosenBounceByPid = new Map();
   let query = "";
   let onlySelected = false;
+  let includeBootlegs = false;
   let loadSeq = 0;
 
   const root = el("div", { className: "drawer-stack" });
@@ -94,7 +95,7 @@ export async function renderDemosDrawer(container, { mode = "unsigned" } = {}) {
     bodyHost.appendChild(el("p", { className: "muted-meta" }, `Finding ${meta.nounPlural}...`));
     let fetched = [];
     try {
-      fetched = await api("export_demos_preview", { mode: activeMode });
+      fetched = await api("export_demos_preview", { mode: activeMode, include_bootlegs: includeBootlegs });
     } catch (err) {
       if (seq !== loadSeq) return;
       bodyHost.innerHTML = "";
@@ -130,6 +131,7 @@ export async function renderDemosDrawer(container, { mode = "unsigned" } = {}) {
     const destIn = el("input", { type: "text", className: "text-input mono", value: S.settings?.[m.settingKey] || m.defaultDir });
     const searchIn = el("input", { type: "search", className: "text-input", value: query, placeholder: "Search tracks by title, artist, status, bounce, or format..." });
     const selOnlyChk = el("input", { type: "checkbox", checked: onlySelected });
+    const bootlegIncChk = el("input", { type: "checkbox", checked: includeBootlegs });
     const headingEl = el("h3", {}, "");
     const listEl = el("div", { className: "checklist-list" });
     const exportBtn = el("button", { type: "button", className: "primary-btn", disabled: true }, `${m.copyBtn} (0)`);
@@ -196,6 +198,7 @@ export async function renderDemosDrawer(container, { mode = "unsigned" } = {}) {
 
     searchIn.addEventListener("input", () => { query = searchIn.value; updateSummaryAndList(); });
     selOnlyChk.addEventListener("change", () => { onlySelected = selOnlyChk.checked; updateSummaryAndList(); });
+    bootlegIncChk.addEventListener("change", () => { includeBootlegs = bootlegIncChk.checked; loadActiveMode(); });
 
     exportBtn.addEventListener("click", async () => {
       if (!selectedIds.size) return;
@@ -210,7 +213,7 @@ export async function renderDemosDrawer(container, { mode = "unsigned" } = {}) {
           project_id: pid,
           bounce_id: chosenBounceByPid.get(pid) || "",
         }));
-        const res = await api("export_demos_run", { selections, dest_dir: destDir, mode: activeMode });
+        const res = await api("export_demos_run", { selections, dest_dir: destDir, mode: activeMode, include_bootlegs: includeBootlegs });
         toast(`Copied ${res.exported_count} ${res.exported_count === 1 ? m.noun : m.nounPlural} to ${res.dest_dir_tilde}`, {
           kind: "ok", actionLabel: "Open Folder",
           onAction: () => api("reveal_in_finder", { target_path: res.dest_dir_tilde }),
@@ -269,7 +272,11 @@ export async function renderDemosDrawer(container, { mode = "unsigned" } = {}) {
     ]));
     bodyHost.appendChild(el("section", { className: "panel-section" }, [
       el("div", { className: "section-header" }, [headingEl, el("div", { className: "row-actions" }, [selectVisBtn, clearBtn])]),
-      el("div", { className: "inline-form" }, [searchIn, el("label", { className: "checkbox-inline" }, [selOnlyChk, "Selected only"])]),
+      el("div", { className: "inline-form" }, [
+        searchIn,
+        el("label", { className: "checkbox-inline" }, [selOnlyChk, "Selected only"]),
+        el("label", { className: "checkbox-inline" }, [bootlegIncChk, "Include bootlegs"]),
+      ]),
       listEl,
       exportBtn,
     ]));

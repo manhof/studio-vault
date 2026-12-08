@@ -55,7 +55,7 @@ class DemoExporter:
         self._settings_fn = settings_fn
 
     def preview_candidates(
-        self, excluded_statuses: list[str] | None = None, mode: str = "unsigned"
+        self, excluded_statuses: list[str] | None = None, mode: str = "unsigned", include_bootlegs: bool = False
     ) -> list[DemoCandidateDTO]:
         """Return preview list of eligible unsigned demos or signed unreleased promos."""
         cfg = self._settings_fn()
@@ -70,6 +70,8 @@ class DemoExporter:
 
         for card in cards:
             st_norm = card.status.strip().lower()
+            if not include_bootlegs and (card.is_bootleg or str(card.project_type or "").strip().lower() == "bootleg"):
+                continue
             if norm_mode == "signed_unreleased":
                 if st_norm not in promo_keys or card.project_type == "dj_mix":
                     continue
@@ -123,13 +125,14 @@ class DemoExporter:
         excluded_statuses: list[str] | None = None,
         mode: str = "unsigned",
         selections: list[dict[str, Any]] | None = None,
+        include_bootlegs: bool = False,
     ) -> dict[str, Any]:
         """Clone selected demo/promo bounces to destination folder via APFS cp -c (fallback copy2)."""
         cfg = self._settings_fn()
         norm_mode = "signed_unreleased" if str(mode or "").strip().lower() in ("signed_unreleased", "promo", "promos") else "unsigned"
         default_dir = cfg.promo_export_dir if norm_mode == "signed_unreleased" else cfg.demo_export_dir
         target_root = expand_path(dest_dir or default_dir)
-        candidates = self.preview_candidates(excluded_statuses=excluded_statuses, mode=norm_mode)
+        candidates = self.preview_candidates(excluded_statuses=excluded_statuses, mode=norm_mode, include_bootlegs=include_bootlegs)
         cand_by_pid = {c.project_id: c for c in candidates}
 
         export_queue: list[tuple[str, str, str, str, int]] = []

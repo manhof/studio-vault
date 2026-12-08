@@ -26,7 +26,7 @@ const DEFAULT_MASTER_TYPES = [
   "unmastered", "pre-master", "self-master", "commercial-master",
   "instrumental-master", "acapella-master", "dub-master", "demo",
 ];
-const DEFAULT_LINKS = ["spotify", "apple_music", "soundcloud", "beatport", "traxsource", "bandcamp", "smart_link"];
+const DEFAULT_LINKS = ["spotify", "apple_music", "soundcloud", "youtube", "beatport", "traxsource", "bandcamp", "smart_link"];
 
 function computeCamelot(scaleStr) {
   let norm = String(scaleStr || "").trim().toLowerCase().replace(/\s+/g, " ");
@@ -107,6 +107,8 @@ export function renderMetadataTab(container, detail) {
   const projTypes = S.staticDefaults?.project_types?.length ? S.staticDefaults.project_types : DEFAULT_PROJECT_TYPES;
   const typeSel = el("select", { className: "select-input" },
     projTypes.map((t) => el("option", { value: t, selected: t === (detail.project_type || "original") }, t)));
+  const bootlegChk = el("input", { type: "checkbox", checked: Boolean(detail.is_bootleg || (detail.project_type || "").toLowerCase() === "bootleg") });
+  typeSel.addEventListener("change", () => { if (typeSel.value === "bootleg") bootlegChk.checked = true; });
 
   const featEditor = createChipEditor(detail.featured_artists, "Add featured artist + Enter...");
   const collabEditor = createChipEditor(detail.collaborators || detail.additional_collaborators, "Add collaborator + Enter...");
@@ -242,7 +244,7 @@ export function renderMetadataTab(container, detail) {
     if (scEditor) linksPayload.soundcloud = scEditor.getPrimary() || null;
     const fields = {
       title: titleIn.value.trim() || "Untitled", artist: artistIn.value.trim() || null,
-      remixer: remixerIn.value.trim() || null, project_type: typeSel.value,
+      remixer: remixerIn.value.trim() || null, project_type: typeSel.value, is_bootleg: bootlegChk.checked || typeSel.value === "bootleg",
       featured_artists: featEditor.getValues(), additional_collaborators: collabEditor.getValues(),
       bpm: bpmIn.value.trim() || null, scale: scaleIn.value.trim(),
       genre: genreIn.value.trim() || null, bounce_date: bounceDateIn.value.trim() || null,
@@ -313,6 +315,7 @@ export function renderMetadataTab(container, detail) {
         fieldWrap("Title", titleIn), fieldWrap("Primary Artist", artistIn),
         fieldWrap("Remixer", remixerIn), fieldWrap("Project Type", typeSel),
       ]),
+      el("label", { className: "checkbox-inline" }, [bootlegChk, "Bootleg (exclude from demos & promos)"]),
       createFolderRenameRow(detail, () => titleIn.value.trim() || detail.title),
       fieldWrap("Featured Artists", featEditor.node),
       fieldWrap("Additional Collaborators", collabEditor.node),

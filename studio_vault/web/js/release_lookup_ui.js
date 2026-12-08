@@ -9,7 +9,7 @@ import { S } from "./state.js";
 import { toast } from "./toasts.js";
 
 const LINK_LABEL_FALLBACKS = {
-  spotify: "Spotify", apple_music: "Apple Music", soundcloud: "SoundCloud",
+  spotify: "Spotify", apple_music: "Apple Music", soundcloud: "SoundCloud", youtube: "YouTube",
   beatport: "Beatport", traxsource: "Traxsource", bandcamp: "Bandcamp",
   smart_link: "Smart Link / Pre-Save", hypeddit: "Smart Link / Pre-Save",
 };

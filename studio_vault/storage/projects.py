@@ -28,7 +28,7 @@ _PROJECT_COLS = (
     "genre, bounce_date, als_file, iteration, engine, "
     "featured_artists_json, collaborators_json, pinned_files_json, "
     "release_json, mastering_meta_json, artwork_json, history_json, "
-    "demo_submissions_json, promo_reports_json, mix_meta_json, lyrics_json, "
+    "demo_submissions_json, promo_reports_json, mix_meta_json, lyrics_json, is_bootleg, "
     "meta_mtime_ns, meta_sha256, health_status, health_json, dirty_git, "
     "created_at, updated_at"
 )
@@ -89,6 +89,7 @@ def _decode_project_row(row: sqlite3.Row) -> dict[str, Any]:
         "promo_reports": list(_parse_json(row["promo_reports_json"], [])) if "promo_reports_json" in row.keys() else [],
         "mix_meta": dict(_parse_json(row["mix_meta_json"], {})) if "mix_meta_json" in row.keys() else {},
         "lyrics": dict(_parse_json(row["lyrics_json"], {})) if "lyrics_json" in row.keys() else {},
+        "is_bootleg": bool(row["is_bootleg"]) if "is_bootleg" in row.keys() else (str(row["project_type"] or "").strip().lower() == "bootleg"),
         "health": dict(_parse_json(row["health_json"], {})),
         "dirty_git": bool(row["dirty_git"]),
         "project_dir_tilde": sanitize_tilde(str(row["project_dir"])),
@@ -138,7 +139,7 @@ class ProjectStorageMixin:
             updated_at = str(record.get("updated_at") or now_iso)
 
             self._conn.execute(
-                f"INSERT INTO projects ({_PROJECT_COLS}) VALUES ({', '.join(['?'] * 36)}) "
+                f"INSERT INTO projects ({_PROJECT_COLS}) VALUES ({', '.join(['?'] * 37)}) "
                 f"ON CONFLICT(project_id) DO UPDATE SET {_PROJECT_UPDATE_SET};",
                 (
                     project_id, song_folder, proj_dir, git_dir, meta_path,
@@ -155,6 +156,7 @@ class ProjectStorageMixin:
                     _dump_json(record.get("promo_reports", record.get("promo_reports_json")), []),
                     _dump_json(record.get("mix_meta", record.get("mix_meta_json")), {}),
                     _dump_json(record.get("lyrics", record.get("lyrics_json")), {}),
+                    int(bool(record.get("is_bootleg")) or str(record.get("project_type") or "").strip().lower() == "bootleg"),
                     record.get("meta_mtime_ns"), record.get("meta_sha256"),
                     health_status, health_json, final_dirty, created_at, updated_at,
                 ),
@@ -267,6 +269,7 @@ class ProjectStorageMixin:
                 song_folder_tilde=sanitize_tilde(str(r["song_folder"])), updated_at=str(r["updated_at"] or ""),
                 last_change_summary=last_sum, last_change_at=last_at,
                 user_role=norm.user_role, collaborator_pool=norm.collaborator_pool, pinned_mixes=pinned_mixes,
+                is_bootleg=bool(("is_bootleg" in r.keys() and r["is_bootleg"]) or str(r["project_type"] or "").strip().lower() == "bootleg"),
             ))
         return filter_cards_by_collaborators(cards, collaborators, collab_mode) if collaborators else cards
 
