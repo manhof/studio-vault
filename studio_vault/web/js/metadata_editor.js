@@ -6,6 +6,7 @@
 import { api, coverUrl, el } from "./api.js";
 import { Bus } from "./bus.js";
 import { helpTip } from "./help_tips.js";
+import { createLyricsSection } from "./lyrics_panel.js";
 import { createRadioMixSection, isRadioOrMix } from "./mix_meta_ui.js";
 import { createStoreLinkRow, createTrackReleaseLookupBar, formatLinkLabel } from "./release_lookup_ui.js";
 import { createArtworkUrlRow, createFolderRenameRow, createMultiSoundCloudEditor } from "./songstats_and_art_ui.js";
@@ -325,6 +326,7 @@ export function renderMetadataTab(container, detail) {
     ]),
     releaseSection,
     mixSection.node,
+    createLyricsSection(detail),
     masteringSection,
     el("div", { className: "sticky-save-bar" }, [
       el("button", { type: "submit", className: "primary-btn" }, "Save Track Info"),

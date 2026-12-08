@@ -90,3 +90,90 @@ def test_attach_and_delete_promo_report_file(tmp_path: Path) -> None:
     finally:
         backend.shutdown()
         storage.close()
+
+
+def test_demo_export_exact_selection_and_version_picker(tmp_path: Path) -> None:
+    storage, backend, pid1, _song_dir, proj_dir1 = _make_project(tmp_path)
+    song_dir2 = tmp_path / "Library" / "Second Track"
+    proj_dir2 = song_dir2 / "Second Track Project"
+    proj_dir2.mkdir(parents=True)
+    (proj_dir2 / "project.json").write_text(
+        json.dumps({"title": "Second Track", "artist": "Test Artist", "status": "wip", "project_type": "original"}),
+        encoding="utf-8",
+    )
+    pid2 = ProjectJsonSync.ingest_project_json(storage, str(song_dir2), str(proj_dir2), None, force=True)
+    try:
+        wav1 = proj_dir1 / "Test Track (Extended Mix).wav"
+        mp3_1 = proj_dir1 / "Test Track (Radio Edit).mp3"
+        wav2 = proj_dir2 / "Second Track.wav"
+        for f in (wav1, mp3_1, wav2):
+            f.write_bytes(b"RIFFDATA")
+
+        with storage.transaction():
+            for bid, pid, path, fmt, mtime in (
+                ("b_wav1", pid1, wav1, "WAV", 200),
+                ("b_mp3_1", pid1, mp3_1, "MP3", 100),
+                ("b_wav2", pid2, wav2, "WAV", 300),
+            ):
+                storage._conn.execute(
+                    "INSERT INTO bounces (bounce_id, project_id, source_kind, mix_version, master_type, display_name, "
+                    "file_path, bounce_file_key, content_key, format, specs, duration_sec, file_size_bytes, pcm, mtime_ns) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);",
+                    (bid, pid, "managed_master", "Main", "self-master", path.stem, str(path), path.name, bid, fmt, "48k", 180.0, 8, 1, mtime),
+                )
+
+        cands = backend.api_export_demos_preview(mode="unsigned")
+        c1 = next(c for c in cands if c.project_id == pid1)
+        assert len(c1.available_bounces) == 2
+
+        out_dir = tmp_path / "ExportOut"
+        empty_res = backend.api_export_demos_run(selections=[], dest_dir=str(out_dir), mode="unsigned")
+        assert empty_res["exported_count"] == 0
+
+        picked_res = backend.api_export_demos_run(
+            selections=[{"project_id": pid1, "bounce_id": "b_mp3_1"}],
+            dest_dir=str(out_dir),
+            mode="unsigned",
+        )
+        assert picked_res["exported_count"] == 1
+        assert picked_res["files"][0]["dest_filename"] == mp3_1.name
+        assert (out_dir / mp3_1.name).is_file()
+        assert not (out_dir / wav1.name).exists()
+        assert not (out_dir / wav2.name).exists()
+    finally:
+        backend.shutdown()
+        storage.close()
+
+
+def test_batch_add_list_and_group_update_demo_submissions(tmp_path: Path) -> None:
+    storage, backend, pid1, _song_dir, _proj_dir1 = _make_project(tmp_path)
+    song_dir2 = tmp_path / "Library" / "Track Two"
+    proj_dir2 = song_dir2 / "Track Two Project"
+    proj_dir2.mkdir(parents=True)
+    (proj_dir2 / "project.json").write_text(
+        json.dumps({"title": "Track Two", "artist": "Test Artist", "status": "ready to send", "project_type": "original"}),
+        encoding="utf-8",
+    )
+    pid2 = ProjectJsonSync.ingest_project_json(storage, str(song_dir2), str(proj_dir2), None, force=True)
+    try:
+        added = backend.api_batch_add_demo_submissions(
+            [pid1, pid2], recipient="Toolroom", sent_date="2026-12-07", outcome="sent", feedback="Winter promo pack",
+        )
+        assert added["updated_count"] == 2
+
+        all_subs = backend.api_list_all_demo_submissions()
+        assert len(all_subs) == 2
+
+        # Group-edit outcome only; feedback must be preserved
+        upd = backend.api_batch_update_demo_submissions(
+            [{"project_id": s["project_id"], "submission_id": s["submission_id"]} for s in all_subs],
+            outcome="heard",
+        )
+        assert upd["updated_count"] == 2
+
+        after = backend.api_list_all_demo_submissions()
+        assert all(s["outcome"] == "heard" for s in after)
+        assert all(s["feedback"] == "Winter promo pack" for s in after)
+    finally:
+        backend.shutdown()
+        storage.close()

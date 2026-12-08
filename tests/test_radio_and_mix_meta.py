@@ -18,7 +18,7 @@ def test_migration_v3_and_planned_status_defaults(tmp_path: Path) -> None:
         cols = {r[1] for r in storage._conn.execute("PRAGMA table_info(projects);").fetchall()}
         assert "mix_meta_json" in cols
         ver = storage._conn.execute("SELECT MAX(version) FROM schema_versions;").fetchone()[0]
-        assert ver == 3
+        assert ver >= 3
     finally:
         storage.close()
 

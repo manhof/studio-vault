@@ -20,6 +20,7 @@ from studio_vault.core.rename_sync import append_previous_title, can_rename_proj
 from studio_vault.core.store_connectors import extract_soundcloud_links, normalize_links_dict, normalize_soundcloud_links
 from studio_vault.platform import open_in_ableton_live
 from studio_vault.storage.json_sync import ProjectJsonSync
+from studio_vault.storage.lyrics_sync import sidecar_filename
 from studio_vault.types import DemoCandidateDTO, ProjectCardSummary
 
 if TYPE_CHECKING:
@@ -144,7 +145,7 @@ class ProjectsApiMixin:
             "als_file": row.get("als_file") or (als_name or None), "iteration": row.get("iteration"), "engine": row.get("engine"),
             "pinned_files": list(row["pinned_files"]), "pinned_mixes": list(card.pinned_mixes), "release": rel_clean,
             "mastering": _sanitize_nested(dict(row["mastering"])), "artwork": _sanitize_nested(dict(row["artwork"])), "history": _sanitize_nested(list(row["history"])),
-            "demo_submissions": _sanitize_nested(list(row.get("demo_submissions") or [])), "promo_reports": _sanitize_nested(list(row.get("promo_reports") or [])), "mix_meta": _sanitize_nested(dict(row.get("mix_meta") or {})),
+            "demo_submissions": _sanitize_nested(list(row.get("demo_submissions") or [])), "promo_reports": _sanitize_nested(list(row.get("promo_reports") or [])), "mix_meta": _sanitize_nested(dict(row.get("mix_meta") or {})), "lyrics": _sanitize_nested(dict(row.get("lyrics") or {})), "lyrics_file_tilde": sanitize_tilde(Path(str(row["project_dir"])) / sidecar_filename()) if (Path(str(row["project_dir"])) / sidecar_filename()).is_file() else None,
             "health_status": str(row.get("health_status") or "unknown"),
             "dirty_git": bool(row["dirty_git"]), "project_dir_tilde": sanitize_tilde(row["project_dir"]),
             "song_folder_tilde": sanitize_tilde(row["song_folder"]), "git_dir_tilde": sanitize_tilde(row["git_dir"]) if row.get("git_dir") else None,
@@ -341,8 +342,8 @@ class ProjectsApiMixin:
     def api_export_demos_preview(self, excluded_statuses: list[str] | None = None, mode: str = "unsigned") -> list[DemoCandidateDTO]:
         return self.demo_exporter.preview_candidates(excluded_statuses=excluded_statuses, mode=mode)
 
-    def api_export_demos_run(self, project_ids: list[str] | None = None, dest_dir: str | None = None, mode: str = "unsigned") -> dict[str, Any]:
-        result = self.demo_exporter.export_demos(dest_dir=dest_dir, project_ids=project_ids, mode=mode)
+    def api_export_demos_run(self, project_ids: list[str] | None = None, dest_dir: str | None = None, mode: str = "unsigned", selections: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        result = self.demo_exporter.export_demos(dest_dir=dest_dir, project_ids=project_ids, mode=mode, selections=selections)
         label = "Promos" if str(mode or "").strip().lower() in ("signed_unreleased", "promo", "promos") else "Demos"
         self.push_notice("ok", f"{label} Exported", f"Exported {result['exported_count']} track(s) to {result['dest_dir_tilde']}.")  # type: ignore[attr-defined]
         return result

@@ -7,7 +7,7 @@ import threading
 
 from studio_vault.storage.connection import utc_now_iso
 
-LATEST_SCHEMA_VERSION = 3
+LATEST_SCHEMA_VERSION = 4
 
 _MIGRATION_V1_STATEMENTS: tuple[str, ...] = (
     """
@@ -192,10 +192,15 @@ _MIGRATION_V3_STATEMENTS: tuple[str, ...] = (
     "ALTER TABLE projects ADD COLUMN mix_meta_json TEXT;",
 )
 
+_MIGRATION_V4_STATEMENTS: tuple[str, ...] = (
+    "ALTER TABLE projects ADD COLUMN lyrics_json TEXT;",
+)
+
 _MIGRATIONS: dict[int, tuple[str, ...]] = {
     1: _MIGRATION_V1_STATEMENTS,
     2: _MIGRATION_V2_STATEMENTS,
     3: _MIGRATION_V3_STATEMENTS,
+    4: _MIGRATION_V4_STATEMENTS,
 }
 
 

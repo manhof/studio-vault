@@ -1,5 +1,5 @@
 {
-  "version": "1.2.1",
+  "version": "1.3.0",
   "finder_tag_colors": {"Blue": "#38bdf8", "Yellow": "#facc15", "Orange": "#fb923c", "Green": "#34d399", "Purple": "#a78bfa", "Gray": "#94a3b8", "Red": "#f87171"},
   "promo_export_dir": "~/Downloads/Studio Vault Promos",
   "songstats_mcp_url": "https://api.songstats.com/mcp",
@@ -117,6 +117,40 @@
     "dj_mix_other"
   ],
   "preferred_audio_extensions": [".wav", ".aif", ".aiff", ".flac", ".mp3", ".m4a"],
+  "lyrics": {
+    "sidecar_filename": "lyrics.txt",
+    "model": "mlx-community/whisper-large-v3-turbo",
+    "vocal_isolation": true,
+    "demucs_model": "htdemucs",
+    "bounce_priority": [
+      "commercial-master",
+      "self-master",
+      "pre-master",
+      "demo",
+      "unmastered"
+    ],
+    "excluded_mix_keywords": [
+      "instrumental",
+      "dub",
+      "acapella"
+    ],
+    "no_speech_threshold": 0.6,
+    "compression_ratio_threshold": 2.2,
+    "min_word_count": 4,
+    "subprocess_timeout_sec": 600,
+    "hallucination_phrases": [
+      "thank you",
+      "thank you for watching",
+      "thanks for watching",
+      "please subscribe",
+      "like and subscribe",
+      "subtitles by",
+      "captions by",
+      "outro music",
+      "amara.org",
+      "you"
+    ]
+  },
   "watcher_ignored_dirs": [
     ".git",
     "Backup",

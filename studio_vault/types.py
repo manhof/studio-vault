@@ -179,6 +179,7 @@ class DemoCandidateDTO:
     file_size_bytes: int
     source_tilde: str
     dest_filename: str
+    available_bounces: tuple[dict[str, Any], ...] = ()
 
 
 def format_timestamp(seconds: float) -> str:

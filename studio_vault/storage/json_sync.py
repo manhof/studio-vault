@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 from studio_vault.config.paths import expand_path, file_sha256, sanitize_tilde, stable_id, write_json_atomic
 from studio_vault.config.settings import camelot_for_scale
 from studio_vault.storage.connection import utc_now_iso
+from studio_vault.storage.lyrics_sync import reconcile_sidecar_on_ingest, sidecar_git_stage_path, sidecar_is_newer, sync_sidecar_to_disk
 
 if TYPE_CHECKING:
     from studio_vault.storage import StudioStorage
@@ -85,6 +86,7 @@ def _build_record_from_payload(
         "demo_submissions": list(data.get("demo_submissions") or []),
         "promo_reports": list(data.get("promo_reports") or []),
         "mix_meta": dict(data["mix_meta"]) if isinstance(data.get("mix_meta"), dict) else {},
+        "lyrics": dict(data["lyrics"]) if isinstance(data.get("lyrics"), dict) else {},
         "meta_mtime_ns": mtime_ns, "meta_sha256": sha256,
         "created_at": data.get("created_at"), "updated_at": data.get("updated_at") or utc_now_iso(),
     }
@@ -114,22 +116,28 @@ class ProjectJsonSync:
                 mtime_ns = meta_file.stat().st_mtime_ns
             except OSError:
                 mtime_ns = None
-            if not force and existing is not None and mtime_ns is not None and existing.get("meta_mtime_ns") == mtime_ns:
+            sidecar_newer = sidecar_is_newer(proj_path, mtime_ns)
+            if not force and not sidecar_newer and existing is not None and mtime_ns is not None and existing.get("meta_mtime_ns") == mtime_ns:
                 return project_id
             try:
                 sha256 = file_sha256(meta_file)
-                if not force and existing is not None and sha256 and existing.get("meta_sha256") == sha256:
+                if not force and not sidecar_newer and existing is not None and sha256 and existing.get("meta_sha256") == sha256:
                     with storage.transaction():
-                        storage._conn.execute(
-                            "UPDATE projects SET meta_mtime_ns = ? WHERE project_id = ?;", (mtime_ns, project_id)
-                        )
+                        storage._conn.execute("UPDATE projects SET meta_mtime_ns = ? WHERE project_id = ?;", (mtime_ns, project_id))
                     return project_id
-                with open(meta_file, encoding="utf-8") as handle:
-                    parsed = json.load(handle)
-                    if isinstance(parsed, dict):
-                        data = parsed
+                parsed = json.loads(meta_file.read_text(encoding="utf-8"))
+                if isinstance(parsed, dict):
+                    data = parsed
             except (OSError, json.JSONDecodeError, ValueError) as exc:
                 logger.warning("Failed reading %s: %s", sanitize_tilde(meta_file), exc)
+
+        merged_lyrics, lyrics_changed = reconcile_sidecar_on_ingest(proj_path, meta_file, data)
+        if lyrics_changed:
+            data["lyrics"] = merged_lyrics
+            if meta_file.is_file():
+                data["updated_at"] = utc_now_iso()
+                write_json_atomic(meta_file, data)
+                mtime_ns, sha256 = meta_file.stat().st_mtime_ns, file_sha256(meta_file)
 
         merged_into = str(data.get("merged_into") or "").strip() if data else ""
         if merged_into and merged_into != project_id and storage.get_project_row(merged_into) is not None:
@@ -166,8 +174,7 @@ class ProjectJsonSync:
             if meta_file.is_file():
                 try:
                     loaded = json.loads(meta_file.read_text(encoding="utf-8"))
-                    if isinstance(loaded, dict):
-                        data = loaded
+                    data = loaded if isinstance(loaded, dict) else {}
                 except (OSError, json.JSONDecodeError, ValueError):
                     data = {}
 
@@ -188,6 +195,7 @@ class ProjectJsonSync:
                     "demo_submissions": list(row.get("demo_submissions") or []),
                     "promo_reports": list(row.get("promo_reports") or []),
                     "mix_meta": dict(row.get("mix_meta") or {}),
+                    "lyrics": dict(row.get("lyrics") or {}),
                 }
 
             prev_status = str(data.get("status") or row.get("status") or "spark")
@@ -216,6 +224,8 @@ class ProjectJsonSync:
                 hist.append({"status": new_status, "timestamp": now_iso, "note": status_note or f"Status changed to {new_status}"})
 
             data["updated_at"] = now_iso
+            if isinstance(data.get("lyrics"), dict) and data["lyrics"]:
+                sync_sidecar_to_disk(Path(str(row["project_dir"])), data["lyrics"])
             write_json_atomic(meta_file, data)
             mtime_ns, sha256 = meta_file.stat().st_mtime_ns, file_sha256(meta_file)
             record, versions = _build_record_from_payload(
@@ -268,18 +278,14 @@ class GitSyncQueue:
     @staticmethod
     def _has_git_identity(git_dir: str) -> bool:
         for key in ("user.name", "user.email"):
-            proc = subprocess.run(
-                ["git", "-C", git_dir, "config", "--get", key],
-                capture_output=True, text=True, check=False, timeout=5.0,
-            )
+            proc = subprocess.run(["git", "-C", git_dir, "config", "--get", key], capture_output=True, text=True, check=False, timeout=5.0)
             if proc.returncode != 0 or not proc.stdout.strip():
                 return False
         return True
 
     def flush_project(self, project_id: str) -> str | None:
         with self._lock:
-            timer = self._timers.pop(project_id, None)
-            if timer is not None:
+            if (timer := self._timers.pop(project_id, None)) is not None:
                 timer.cancel()
             reasons = self._reasons.pop(project_id, [])
 
@@ -296,25 +302,22 @@ class GitSyncQueue:
             self._storage.set_project_dirty_git(project_id, False)
             return None
 
+        stage_paths = [rel_meta]
+        if rel_sidecar := sidecar_git_stage_path(Path(str(row["project_dir"])), git_dir):
+            stage_paths.append(rel_sidecar)
+
         try:
-            subprocess.run(["git", "-C", git_dir, "add", "--", rel_meta], capture_output=True, text=True, check=True, timeout=10.0)
-            diff_res = subprocess.run(
-                ["git", "-C", git_dir, "diff", "--cached", "--quiet", "--", rel_meta],
-                capture_output=True, text=True, check=False, timeout=10.0,
-            )
+            subprocess.run(["git", "-C", git_dir, "add", "-A", "--", *stage_paths], capture_output=True, text=True, check=True, timeout=10.0)
+            diff_res = subprocess.run(["git", "-C", git_dir, "diff", "--cached", "--quiet", "--", *stage_paths], capture_output=True, text=True, check=False, timeout=10.0)
             if diff_res.returncode == 0:
                 self._storage.set_project_dirty_git(project_id, False)
                 return None
 
-            title = str(row.get("title") or "Untitled").strip()
-            summary = "; ".join(reasons) if reasons else "Updated notes/metadata"
-            cmd = ["git", "-C", git_dir]
-            if not self._has_git_identity(git_dir):
-                cmd.extend(["-c", "user.name=Studio Vault", "-c", "user.email=vault@local"])
-            cmd.extend(["commit", "-m", f"notes({title}): {summary}", "--", rel_meta])
+            title, summary = str(row.get("title") or "Untitled").strip(), "; ".join(reasons) if reasons else "Updated notes/metadata"
+            cmd = ["git", "-C", git_dir] + ([] if self._has_git_identity(git_dir) else ["-c", "user.name=Studio Vault", "-c", "user.email=vault@local"])
+            cmd.extend(["commit", "-m", f"notes({title}): {summary}", "--", *stage_paths])
             subprocess.run(cmd, capture_output=True, text=True, check=True, timeout=15.0)
-            rev = subprocess.run(["git", "-C", git_dir, "rev-parse", "HEAD"], capture_output=True, text=True, check=True, timeout=5.0)
-            commit_hash = rev.stdout.strip()
+            commit_hash = subprocess.run(["git", "-C", git_dir, "rev-parse", "HEAD"], capture_output=True, text=True, check=True, timeout=5.0).stdout.strip()
             self._storage.set_project_dirty_git(project_id, False)
             if self._on_committed is not None and commit_hash:
                 self._on_committed(project_id, commit_hash)

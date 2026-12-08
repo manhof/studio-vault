@@ -16,6 +16,7 @@ from studio_vault.backend.about_and_update_api import AboutAndUpdateApiMixin
 from studio_vault.backend.catalog_and_merge_api import CatalogAndMergeApiMixin
 from studio_vault.backend.feedback_api import FeedbackApiMixin
 from studio_vault.backend.git_api import GitApiMixin
+from studio_vault.backend.lyrics_api import LyricsApiMixin
 from studio_vault.backend.mix_api import MixApiMixin
 from studio_vault.backend.player_api import PlayerApiMixin
 from studio_vault.backend.projects_api import ProjectsApiMixin
@@ -33,6 +34,7 @@ from studio_vault.core import (
     LookupService,
     SkillBridge,
 )
+from studio_vault.core.batch_lyrics_jobs import BatchLyricsJobManager
 from studio_vault.core.updater import UpdateManager
 from studio_vault.local_api_runtime import LocalApiController
 from studio_vault.platform import open_external_url, open_in_ableton_live, reveal_in_macos_finder
@@ -55,6 +57,7 @@ class AppBackend(
     CatalogAndMergeApiMixin,
     PromoApiMixin,
     MixApiMixin,
+    LyricsApiMixin,
 ):
     """Central RPC dispatcher, media path resolver, and lifecycle coordinator for Studio Vault."""
 
@@ -75,6 +78,7 @@ class AppBackend(
         self.doctor_service = DoctorService(storage, self.skill_bridge)
         self.lookup_service = LookupService(storage, self.skill_bridge)
         self.batch_lookup_jobs = BatchLookupJobManager()
+        self.batch_lyrics_jobs = BatchLyricsJobManager()
         self.demo_exporter = DemoExporter(storage, lambda: self._settings)
         self.git_queue = GitSyncQueue(
             storage,

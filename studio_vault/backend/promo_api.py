@@ -234,3 +234,94 @@ class PromoApiMixin:
                     move_to_trash(candidate)
         self.git_queue.schedule(project_id, "Removed promo report")
         return self.api_get_project_detail(project_id)  # type: ignore[attr-defined]
+
+    def api_batch_add_demo_submissions(
+        self, project_ids: list[str], recipient: str, sent_date: str = "", outcome: str = "sent", feedback: str = "",
+    ) -> dict[str, Any]:
+        """Log a demo submission across multiple selected projects in one batch."""
+        clean_recipient = str(recipient or "").strip()
+        if not clean_recipient:
+            raise ValueError("Recipient cannot be empty.")
+        clean_ids = [str(p).strip() for p in (project_ids or []) if str(p).strip()]
+        if not clean_ids:
+            raise ValueError("Select at least one track.")
+        clean_date, clean_outcome, clean_feedback = str(sent_date or "").strip() or date.today().isoformat(), _validate_outcome(outcome), str(feedback or "").strip()
+        now_iso, updated_ids = utc_now_iso(), []
+
+        for pid in dict.fromkeys(clean_ids):
+            if self.storage.get_project_row(pid) is None:
+                continue
+            entry = {
+                "id": f"sub_{uuid.uuid4().hex[:8]}", "recipient": clean_recipient, "sent_date": clean_date,
+                "outcome": clean_outcome, "feedback": clean_feedback, "created_at": now_iso,
+            }
+            ProjectJsonSync.write_project_json(
+                self.storage, pid,
+                mutator_fn=lambda data, e=entry: data.setdefault("demo_submissions", []).append(e)
+                if isinstance(data.get("demo_submissions"), list) else data.__setitem__("demo_submissions", [e]),
+            )
+            self.git_queue.schedule(pid, f"Logged demo submission to {clean_recipient}")
+            updated_ids.append(pid)
+        return {"ok": True, "updated_count": len(updated_ids), "project_ids": updated_ids}
+
+    def api_list_all_demo_submissions(self) -> list[dict[str, Any]]:
+        """Return all logged demo submissions across the library, newest first."""
+        out: list[dict[str, Any]] = []
+        for row in self.storage.list_raw_project_rows():
+            for sub in (row.get("demo_submissions") or []):
+                if not isinstance(sub, dict) or not sub.get("id"):
+                    continue
+                out.append({
+                    "project_id": str(row["project_id"]), "title": str(row.get("title") or "Untitled"),
+                    "artist": row.get("artist"), "status": str(row.get("status") or "spark"),
+                    "submission_id": str(sub["id"]), "recipient": str(sub.get("recipient") or ""),
+                    "sent_date": str(sub.get("sent_date") or ""), "outcome": str(sub.get("outcome") or "sent"),
+                    "feedback": str(sub.get("feedback") or ""), "created_at": str(sub.get("created_at") or ""),
+                })
+        out.sort(key=lambda x: (x["sent_date"], x["created_at"], x["title"].lower()), reverse=True)
+        return out
+
+    def api_batch_update_demo_submissions(
+        self, items: list[dict[str, str]], recipient: str | None = None,
+        sent_date: str | None = None, outcome: str | None = None, feedback: str | None = None,
+    ) -> dict[str, Any]:
+        """Group-edit multiple existing demo submissions across tracks (only provided fields)."""
+        if not items:
+            raise ValueError("Select at least one sent demo to update.")
+        clean_recipient = str(recipient).strip() if recipient is not None and str(recipient).strip() else None
+        clean_date = str(sent_date).strip() if sent_date is not None and str(sent_date).strip() else None
+        clean_outcome = _validate_outcome(outcome) if outcome is not None and str(outcome).strip() else None
+        clean_feedback = str(feedback).strip() if feedback is not None else None
+        if clean_recipient is None and clean_date is None and clean_outcome is None and clean_feedback is None:
+            raise ValueError("Provide at least one field to update.")
+
+        by_pid: dict[str, set[str]] = {}
+        for it in items:
+            if isinstance(it, dict) and (pid := str(it.get("project_id") or "").strip()) and (sid := str(it.get("submission_id") or "").strip()):
+                by_pid.setdefault(pid, set()).add(sid)
+
+        updated_count, now_iso = 0, utc_now_iso()
+        for pid, sids in by_pid.items():
+            if self.storage.get_project_row(pid) is None:
+                continue
+            touched = [0]
+
+            def _mutate(data: dict[str, Any], target_ids: set[str] = sids, counter: list[int] = touched) -> None:
+                for entry in (data.get("demo_submissions") or []):
+                    if isinstance(entry, dict) and str(entry.get("id") or "") in target_ids:
+                        if clean_recipient is not None:
+                            entry["recipient"] = clean_recipient
+                        if clean_date is not None:
+                            entry["sent_date"] = clean_date
+                        if clean_outcome is not None:
+                            entry["outcome"] = clean_outcome
+                        if clean_feedback is not None:
+                            entry["feedback"] = clean_feedback
+                        entry["updated_at"] = now_iso
+                        counter[0] += 1
+
+            ProjectJsonSync.write_project_json(self.storage, pid, mutator_fn=_mutate)
+            if touched[0]:
+                self.git_queue.schedule(pid, "Group-updated demo submissions")
+                updated_count += touched[0]
+        return {"ok": True, "updated_count": updated_count}

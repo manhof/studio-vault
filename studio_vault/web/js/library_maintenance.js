@@ -4,6 +4,7 @@
  */
 
 import { api, el } from "./api.js";
+import { openBatchLyricsModal } from "./batch_lyrics_modal.js";
 import { openBatchReleaseLookupModal } from "./batch_lookup_modal.js";
 import { Bus } from "./bus.js";
 import { openCombineDuplicatesModal } from "./duplicate_merge_ui.js";
@@ -129,6 +130,11 @@ export function renderMaintenanceActions() {
       className: "ghost-btn small-btn",
       onClick: openBatchReleaseLookupModal,
     }, "Find Release Info & Links"),
+    el("button", {
+      type: "button",
+      className: "ghost-btn small-btn",
+      onClick: openBatchLyricsModal,
+    }, "Extract Lyrics Offline..."),
     el("button", {
       type: "button",
       className: "ghost-btn small-btn",
