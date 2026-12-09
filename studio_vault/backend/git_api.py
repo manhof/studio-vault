@@ -65,16 +65,49 @@ class GitApiMixin:
         )
 
     def api_git_commit_now(
-        self, project_id: str, message: str | None = None
+        self,
+        project_id: str,
+        message: str | None = None,
+        version_name: str | None = None,
     ) -> dict[str, Any]:
         row = self._require_project_row(project_id)
-        clean_msg = (message or "").strip() or "Session checkpoint"
+        clean_vname = (version_name or "").strip()
+        clean_msg = (message or "").strip() or clean_vname or "Session checkpoint"
+        git_dir = row.get("git_dir") or row["project_dir"]
+        if clean_vname and git_dir:
+            st = subprocess.run(
+                ["git", "-C", str(git_dir), "status", "--porcelain"],
+                capture_output=True, text=True, check=False, timeout=5.0,
+            )
+            if st.returncode == 0 and not st.stdout.strip():
+                self.storage.set_project_dirty_git(project_id, False)
+                named_res = self.git_timeline.set_version_name(project_id, "HEAD", clean_vname)
+                return {
+                    "ok": True,
+                    "noop": False,
+                    "named_existing": True,
+                    "version_name": named_res.get("version_name"),
+                    "subject": f'Named latest version "{named_res.get("version_name")}"',
+                    "details": [],
+                    "commits": named_res.get("commits") or [],
+                }
         try:
             res = self.skill_bridge.commit_checkpoint(row["project_dir"], clean_msg)
         except subprocess.CalledProcessError as exc:
             out_txt = f"{exc.stdout or ''} {exc.stderr or ''}".lower()
             if "nothing to commit" in out_txt or "working tree clean" in out_txt:
                 self.storage.set_project_dirty_git(project_id, False)
+                if clean_vname:
+                    named_res = self.git_timeline.set_version_name(project_id, "HEAD", clean_vname)
+                    return {
+                        "ok": True,
+                        "noop": False,
+                        "named_existing": True,
+                        "version_name": named_res.get("version_name"),
+                        "subject": f'Named latest version "{named_res.get("version_name")}"',
+                        "details": [],
+                        "commits": named_res.get("commits") or [],
+                    }
                 return {
                     "ok": True,
                     "noop": True,
@@ -91,13 +124,28 @@ class GitApiMixin:
             self.storage, row["song_folder"], row["project_dir"], row.get("git_dir"), force=True
         )
         self.storage.set_project_dirty_git(project_id, False)
-        commits = self.git_timeline.list_commits(project_id, limit=40)
+        saved_vname: str | None = None
+        if clean_vname:
+            named_res = self.git_timeline.set_version_name(project_id, "HEAD", clean_vname)
+            saved_vname = named_res.get("version_name")
+            commits = named_res.get("commits") or []
+        else:
+            commits = self.git_timeline.list_commits(project_id, limit=40)
         return {
             "ok": True,
+            "version_name": saved_vname,
             "subject": sanitize_tilde(str(res.get("subject") or clean_msg)),
             "details": [sanitize_tilde(str(d)) for d in (res.get("details") or [])],
             "commits": commits,
         }
+
+    def api_git_name_version(
+        self,
+        project_id: str,
+        commit_hash: str,
+        name: str | None = None,
+    ) -> dict[str, Any]:
+        return self.git_timeline.set_version_name(project_id, commit_hash, name)
 
     def api_git_activate_als(self, project_id: str, filename: str) -> dict[str, Any]:
         row = self._require_project_row(project_id)
@@ -144,10 +192,11 @@ class GitApiMixin:
         res = self.git_timeline.restore_version(
             project_id, commit_hash, als_filename=als_filename
         )
+        v_label = f'"{res["version_name"]}" ({commit_hash[:7]})' if res.get("version_name") else commit_hash[:7]
         self.push_notice(  # type: ignore[attr-defined]
             "info",
             "Version Restored",
-            f"Restored {res.get('als_file')} from {commit_hash[:7]}.",
+            f"Restored {res.get('als_file')} from {v_label}.",
             project_id=project_id,
         )
         updated_row = self._require_project_row(project_id)

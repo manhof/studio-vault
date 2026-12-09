@@ -268,3 +268,16 @@
   background: color-mix(in srgb, var(--danger) 15%, var(--bg));
   border-color: color-mix(in srgb, var(--danger) 42%, var(--line-strong));
 }
+
+/* Named Versions Highlight in History Timeline */
+.timeline-item.is-named {
+  border-left-width: 4px;
+  border-color: color-mix(in srgb, var(--accent) 44%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+.chip-named-version {
+  background: color-mix(in srgb, var(--accent) 20%, var(--raised));
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--line-strong));
+  color: var(--ink);
+  font-weight: 700;
+}

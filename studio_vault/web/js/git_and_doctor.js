@@ -65,21 +65,29 @@ export function renderGitTab(container, detail) {
   const commits = detail.commits || [];
   const versions = detail.versions || [];
 
-  const msgIn = el("input", { type: "text", className: "text-input", placeholder: "Note about this version (e.g. Fixed kick & bass)..." });
+  const msgIn = el("input", { type: "text", className: "text-input", placeholder: "Name this version (e.g. Before vocal rewrite, Best drop)..." });
   const commitForm = el("form", {
     className: "inline-form",
     onSubmit: async (ev) => {
       ev.preventDefault();
+      const rawName = msgIn.value.trim();
       try {
-        const res = await api("git_commit_now", { project_id: projectId, message: msgIn.value.trim() || "Session checkpoint" });
+        const res = await api("git_commit_now", {
+          project_id: projectId,
+          message: rawName || "Session checkpoint",
+          version_name: rawName || null,
+        });
         msgIn.value = "";
-        toast(res.noop ? "No new edits since last saved version" : `Saved: ${res.subject}`, { kind: "ok" });
+        const msg = res.named_existing
+          ? `Named latest version "${res.version_name}"`
+          : (res.noop ? "No new edits since last saved version" : (res.version_name ? `Saved named version "${res.version_name}"` : `Saved: ${res.subject}`));
+        toast(msg, { kind: "ok" });
         Bus.emit("project:refresh", { projectId });
       } catch (err) { toast(err.message, { kind: "error" }); }
     },
   }, [
     msgIn,
-    el("button", { type: "submit", className: "primary-btn small-btn" }, "Save Version Now"),
+    el("button", { type: "submit", className: "primary-btn small-btn" }, "Save Named Version"),
     el("button", {
       type: "button", className: "ghost-btn small-btn",
       onClick: async () => {
@@ -101,7 +109,10 @@ export function renderGitTab(container, detail) {
 
   const revOptions = (defaultVal, includeWorktree) => {
     const base = includeWorktree ? [["WORKTREE", "Current File on Disk"], ["HEAD", "Latest Saved"]] : [["HEAD~1", "Previous Saved"], ["HEAD", "Latest Saved"]];
-    for (const c of commits) base.push([c.commit_hash, `${c.short_hash} — ${c.subject.slice(0, 36)}`]);
+    for (const c of commits) {
+      const lbl = c.version_name ? `★ ${c.version_name} (${c.short_hash})` : `${c.short_hash} — ${c.subject.slice(0, 36)}`;
+      base.push([c.commit_hash, lbl]);
+    }
     return base.map(([val, label]) => el("option", { value: val, selected: val === defaultVal }, label));
   };
 
@@ -145,40 +156,81 @@ export function renderGitTab(container, detail) {
     Bus.on("git:inspect-commit", (payload = {}) => activeInspectHandler?.(payload));
   }
 
-  const commitRows = commits.length
-    ? commits.map((c) => el("div", { className: "timeline-item" }, [
-      el("div", { className: "section-header" }, [
-        el("span", { className: `chip kind-${c.commit_kind || "other"}` }, c.commit_kind || "other"),
-        el("span", { className: "mono muted-meta" }, c.short_hash),
-        el("span", { className: "muted-meta" }, fmtIsoShort(c.committed_at)),
-        el("div", { className: "row-actions" }, [
-          el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => { oldSel.value = c.commit_hash; newSel.value = "WORKTREE"; runDiff(); } }, "Diff vs Current"),
-          el("button", {
-            type: "button", className: "ghost-btn small-btn",
-            onClick: async () => {
-              const targetAls = alsSel.value || detail.als_file || ".als";
-              const ok = await modal({
-                title: `Restore ${targetAls} from ${c.short_hash}?`,
-                body: `Current ${targetAls} will be saved to an automatic APFS .bak safety backup before restoring commit ${c.short_hash}.`,
-                buttons: [{ label: "Cancel", value: false }, { label: "Restore .als Version", value: true, danger: true }],
-              });
-              if (!ok) return;
-              try {
-                const res = await api("git_restore_version", { project_id: projectId, commit_hash: c.commit_hash, als_filename: targetAls });
-                toast(`Restored ${res.als_file} (backup: ${res.backup_tilde || ".bak"})`, { kind: "ok" });
-                Bus.emit("project:refresh", { projectId });
-              } catch (err) { toast(err.message, { kind: "error" }); }
-            },
-          }, "Restore .als Version"),
-        ]),
+  const promptRenameVersion = async (c) => {
+    const nameIn = el("input", { type: "text", className: "text-input", value: c.version_name || "", placeholder: "e.g. Best drop mix, Before vocal rewrite..." });
+    const choice = await modal({
+      title: c.version_name ? `Rename Version (${c.short_hash})` : `Name Version (${c.short_hash})`,
+      body: el("div", { className: "form-stack" }, [
+        el("p", { className: "muted-meta" }, "Give this saved version a simple label so you can spot it and jump back anytime."),
+        nameIn,
       ]),
-      el("div", { className: "timeline-subject" }, c.subject),
-      c.bullets?.length ? el("ul", { className: "compact-list muted-meta" }, c.bullets.map((b) => el("li", {}, b))) : null,
-    ]))
-    : [el("p", { className: "empty-hint" }, "No Git commits recorded for this project yet.")];
+      buttons: [
+        { label: "Cancel", value: null },
+        ...(c.version_name ? [{ label: "Clear Name", value: "__clear__", danger: true }] : []),
+        { label: "Save Name", value: "__save__", primary: true },
+      ],
+    });
+    if (!choice) return;
+    const nextName = choice === "__clear__" ? "" : nameIn.value.trim();
+    if (choice === "__save__" && !nextName) return;
+    try {
+      await api("git_name_version", { project_id: projectId, commit_hash: c.commit_hash, name: nextName });
+      toast(nextName ? `Named version "${nextName}"` : `Cleared label on ${c.short_hash}`, { kind: "ok" });
+      Bus.emit("project:refresh", { projectId });
+    } catch (err) { toast(err.message, { kind: "error" }); }
+  };
+
+  let namedOnly = false;
+  const namedCount = commits.filter((c) => Boolean(c.version_name)).length;
+  const timelineList = el("div", { className: "timeline-list" });
+  const buildCommitRow = (c) => el("div", { className: `timeline-item${c.version_name ? " is-named" : ""}` }, [
+    el("div", { className: "section-header" }, [
+      c.version_name ? el("span", { className: "chip chip-named-version" }, `★ ${c.version_name}`) : null,
+      el("span", { className: `chip kind-${c.commit_kind || "other"}` }, c.commit_kind || "other"),
+      el("span", { className: "mono muted-meta" }, c.short_hash),
+      el("span", { className: "muted-meta" }, fmtIsoShort(c.committed_at)),
+      el("div", { className: "row-actions" }, [
+        el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => promptRenameVersion(c) }, c.version_name ? "Rename" : "Name"),
+        el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => { oldSel.value = c.commit_hash; newSel.value = "WORKTREE"; runDiff(); } }, "Diff vs Current"),
+        el("button", {
+          type: "button", className: "ghost-btn small-btn",
+          onClick: async () => {
+            const targetAls = alsSel.value || detail.als_file || ".als";
+            const vLabel = c.version_name ? `"${c.version_name}" (${c.short_hash})` : c.short_hash;
+            const ok = await modal({
+              title: `Jump back to ${vLabel}?`,
+              body: `Restores ${targetAls} to ${vLabel}. Your current ${targetAls} is automatically saved to an APFS .bak safety backup first.`,
+              buttons: [{ label: "Cancel", value: false }, { label: "Restore .als Version", value: true, danger: true }],
+            });
+            if (!ok) return;
+            try {
+              const res = await api("git_restore_version", { project_id: projectId, commit_hash: c.commit_hash, als_filename: targetAls });
+              toast(`Restored ${res.als_file} from ${vLabel} (backup: ${res.backup_tilde || ".bak"})`, { kind: "ok" });
+              Bus.emit("project:refresh", { projectId });
+            } catch (err) { toast(err.message, { kind: "error" }); }
+          },
+        }, "Jump Back"),
+      ]),
+    ]),
+    el("div", { className: "timeline-subject" }, c.subject),
+    c.bullets?.length ? el("ul", { className: "compact-list muted-meta" }, c.bullets.map((b) => el("li", {}, b))) : null,
+  ]);
+
+  const filterBtns = { all: null, named: null };
+  const renderTimeline = () => {
+    timelineList.innerHTML = "";
+    const visible = namedOnly ? commits.filter((c) => Boolean(c.version_name)) : commits;
+    if (visible.length) visible.forEach((c) => timelineList.appendChild(buildCommitRow(c)));
+    else timelineList.appendChild(el("p", { className: "empty-hint" }, namedOnly ? 'No named versions yet. Type a name above or click "Name" on any saved version.' : "No Git commits recorded for this project yet."));
+    filterBtns.all?.classList.toggle("is-active", !namedOnly);
+    filterBtns.named?.classList.toggle("is-active", namedOnly);
+  };
+  filterBtns.all = el("button", { type: "button", className: "seg-btn is-active", onClick: () => { namedOnly = false; renderTimeline(); } }, `All (${commits.length})`);
+  filterBtns.named = el("button", { type: "button", className: "seg-btn", onClick: () => { namedOnly = true; renderTimeline(); } }, `Named Only (${namedCount})`);
+  renderTimeline();
 
   container.appendChild(el("div", { className: "drawer-stack" }, [
-    el("section", { className: "panel-section" }, [el("h3", {}, "Save Version & Try Ideas"), commitForm]),
+    el("section", { className: "panel-section" }, [el("h3", {}, "Save Named Version & Try Ideas"), commitForm]),
     el("section", { className: "panel-section" }, [
       el("div", { className: "section-header" }, [
         el("h3", { className: "field-caption" }, ["Compare Ableton Versions", helpTip("git_diff_section")]),
@@ -190,8 +242,11 @@ export function renderGitTab(container, detail) {
       diffHost,
     ]),
     el("section", { className: "panel-section" }, [
-      el("h3", {}, `Saved Version History (${commits.length})`),
-      el("div", { className: "timeline-list" }, commitRows),
+      el("div", { className: "section-header" }, [
+        el("h3", {}, `Saved Version History (${commits.length})`),
+        el("div", { className: "segmented-group" }, [filterBtns.all, filterBtns.named]),
+      ]),
+      timelineList,
     ]),
   ]));
   runDiff();

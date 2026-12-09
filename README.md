@@ -1,6 +1,6 @@
-# Studio Vault (`v1.3.1`)
+# Studio Vault (`v1.4.0`)
 
-**Version**: `1.3.1` · **Platform**: macOS 13+ (Apple Silicon & Intel) · **License**: [MIT](./LICENSE)
+**Version**: `1.4.0` · **Platform**: macOS 13+ (Apple Silicon & Intel) · **License**: [MIT](./LICENSE)
 
 **Studio Vault** is a free, standalone Mac app made for **Ableton Live** producers and DJs. It keeps all of your songs, mixes, studio bounces, mix notes, and release links organized in one visual workspace — right on your Mac, with no cloud account or subscription required.
 
@@ -17,7 +17,7 @@
 - **Project Health Check**: Quickly check whether all audio samples and AU / VST3 / VST plugins used in a song are installed on your Mac before opening or sharing a project.
 
 ### 02 / Studio Folders & Automatic Backups
-- **Automatic Save History**: Tell Studio Vault where your Ableton folders live. Every time you press **Save** in Ableton Live, Studio Vault quietly saves a restore point in the background.
+- **Automatic Save History & Named Versions**: Tell Studio Vault where your Ableton folders live. Every time you press **Save** in Ableton Live, Studio Vault quietly saves a restore point in the background — and you can give any saved version a simple name (like *Before vocal rewrite* or *Best drop*) to jump back safely anytime.
 - **Plain-English Version Comparison**: Compare any two saved versions of your Ableton song without even opening Live — see what changed in plain English (BPM, musical key, added/removed plugins, volume sliders, clips, or automation).
 - **New Song Inbox**: Finds loose Ableton `.als` projects on your Mac so you can track them or organize them into your main studio folder whenever you're ready.
 

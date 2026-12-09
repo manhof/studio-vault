@@ -84,7 +84,7 @@
       "tags": ["backup", "git", "diff", "version", "history", "health", "doctor", "plugins", "samples", "rename", "duplicates"],
       "intro": "Keep your Ableton sessions safe and easy to open months or years later.",
       "steps": [
-        "Version History & Plain-English Diffs: Open a song's 'Version History' tab to see every automatic backup saved when you pressed Cmd+S in Ableton, and compare any two versions to see what BPM, key, plugins, tracks, or volumes changed.",
+        "Version History & Named Versions: Open a song's 'History' tab to see every automatic backup saved when you pressed Cmd+S in Ableton. Type a simple label (like 'Before vocal rewrite' or 'Best drop') and click 'Save Named Version' — or click 'Name' on any past save — then use 'Named Only' and 'Jump Back' anytime you want to roll back safely (your current .als is automatically backed up to .bak first).",
         "Project Health Check: In 'Mixes & Health', click 'Check Health' to verify all audio samples and AU / VST3 / VST plugins used in your Ableton set are installed on this Mac.",
         "Rename Folder & Combine Duplicates: Click 'Rename Folder...' in a song's header to safely rename its Mac folder to match a new title, or click 'Combine Duplicates' in the topbar to merge two separate folders for the same song without deleting any files."
       ]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import gzip
+import json
 import logging
 import os
 import re
@@ -13,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from studio_vault.config.paths import sanitize_tilde
+from studio_vault.config.paths import sanitize_tilde, write_json_atomic
 from studio_vault.core.als_standalone import compare_snapshots as _standalone_compare, parse_als_snapshot as _standalone_parse_snapshot
 from studio_vault.core.release_and_mixes import resolve_als_disk_map
 from studio_vault.core.skill_bridge import SkillBridge, ensure_git_identity
@@ -44,6 +45,28 @@ def _extract_bullets(body: str) -> tuple[str, ...]:
             if clean:
                 out.append(sanitize_tilde(clean))
     return tuple(out)
+
+
+def _load_named_versions(proj_dir: Path | None) -> dict[str, str]:
+    if proj_dir is None:
+        return {}
+    meta_path = proj_dir / "project.json"
+    if not meta_path.is_file():
+        return {}
+    try:
+        raw = json.loads(meta_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    nv = raw.get("named_versions") if isinstance(raw, dict) else None
+    if not isinstance(nv, dict):
+        return {}
+    out: dict[str, str] = {}
+    for key, val in nv.items():
+        k = str(key or "").strip()
+        label = str(val.get("name") if isinstance(val, dict) else val or "").strip()
+        if k and label:
+            out[k] = label
+    return out
 
 
 class GitTimelineService:
@@ -78,11 +101,12 @@ class GitTimelineService:
             als_path = next(iter(als_map.values()), None)
         return row, proj_dir, git_dir, als_path
 
-    def _cached_commits_fallback(self, project_id: str, limit: int) -> list[GitCommitDTO]:
+    def _cached_commits_fallback(self, project_id: str, limit: int, named: dict[str, str] | None = None) -> list[GitCommitDTO]:
         getter = getattr(self._storage, "get_cached_git_commits", None)
         if not callable(getter):
             return []
         cached = getter(project_id) or []
+        nv = named or {}
         return [
             GitCommitDTO(
                 commit_hash=str(c.get("commit_hash") or ""),
@@ -93,6 +117,7 @@ class GitTimelineService:
                 body=sanitize_tilde(str(c.get("body") or "")),
                 commit_kind=str(c.get("commit_kind") or "other"),
                 bullets=tuple(sanitize_tilde(str(b)) for b in (c.get("bullets") or ())),
+                version_name=nv.get(str(c.get("commit_hash") or "")) or nv.get(str(c.get("short_hash") or "")),
             )
             for c in cached[: max(1, min(250, int(limit)))]
         ]
@@ -101,10 +126,11 @@ class GitTimelineService:
         self, project_id: str, limit: int = 40, persist_cache: bool = True
     ) -> list[GitCommitDTO]:
         """List recent Git commits for a project, optionally caching parsed bullets in SQLite."""
-        _, _, git_dir, _ = self._resolve_repo_and_als(project_id)
+        _, proj_dir, git_dir, _ = self._resolve_repo_and_als(project_id)
         safe_limit = max(1, min(250, int(limit)))
+        named = _load_named_versions(proj_dir)
         if git_dir is None:
-            return [] if persist_cache else self._cached_commits_fallback(project_id, safe_limit)
+            return [] if persist_cache else self._cached_commits_fallback(project_id, safe_limit, named)
         fmt = "%H%x1f%h%x1f%aI%x1f%an%x1f%s%x1f%b%x1e"
         try:
             res = subprocess.run(
@@ -112,10 +138,10 @@ class GitTimelineService:
                 capture_output=True, text=True, check=False, timeout=10.0,
             )
             if res.returncode != 0 or not res.stdout.strip():
-                return [] if persist_cache else self._cached_commits_fallback(project_id, safe_limit)
+                return [] if persist_cache else self._cached_commits_fallback(project_id, safe_limit, named)
         except (OSError, subprocess.SubprocessError) as exc:
             logger.warning("git log failed in %s: %s", sanitize_tilde(git_dir), exc)
-            return [] if persist_cache else self._cached_commits_fallback(project_id, safe_limit)
+            return [] if persist_cache else self._cached_commits_fallback(project_id, safe_limit, named)
 
         commits: list[GitCommitDTO] = []
         for chunk in res.stdout.split("\x1e"):
@@ -123,11 +149,13 @@ class GitTimelineService:
             if len(parts) < 6:
                 continue
             chash, shorthash, committed_at, author, subject, body = parts
+            ch, sh = chash.strip(), shorthash.strip()
             clean_subj, clean_body = sanitize_tilde(subject.strip()), sanitize_tilde(body.strip())
             commits.append(GitCommitDTO(
-                commit_hash=chash.strip(), short_hash=shorthash.strip(), committed_at=committed_at.strip(),
+                commit_hash=ch, short_hash=sh, committed_at=committed_at.strip(),
                 author=author.strip(), subject=clean_subj, body=clean_body,
                 commit_kind=_classify_commit_kind(clean_subj), bullets=_extract_bullets(clean_body),
+                version_name=named.get(ch) or named.get(sh),
             ))
         if (
             persist_cache
@@ -136,6 +164,54 @@ class GitTimelineService:
         ):
             self._storage.cache_git_commits(project_id, commits)
         return commits
+
+    def set_version_name(self, project_id: str, commit_hash: str, name: str | None) -> dict[str, Any]:
+        """Attach, rename, or clear a human-friendly name for a Git commit in project.json."""
+        clean_ref = (commit_hash or "HEAD").strip() or "HEAD"
+        if not _COMMIT_REF_RE.match(clean_ref):
+            raise ValueError(f"Invalid commit reference: {commit_hash}")
+        _, proj_dir, git_dir, _ = self._resolve_repo_and_als(project_id)
+        if git_dir is None:
+            raise RuntimeError("No Git repository found for this project.")
+        rev = subprocess.run(
+            ["git", "-C", str(git_dir), "rev-parse", "--verify", f"{clean_ref}^{{commit}}"],
+            capture_output=True, text=True, check=False, timeout=5.0,
+        )
+        if rev.returncode != 0 or not rev.stdout.strip():
+            raise ValueError(f"Commit not found: {clean_ref}")
+        full_hash = rev.stdout.strip()
+        short_hash = full_hash[:7]
+        clean_name = re.sub(r"\s+", " ", (name or "").strip())[:80]
+
+        meta_path = proj_dir / "project.json"
+        data: dict[str, Any] = {}
+        if meta_path.is_file():
+            try:
+                loaded = json.loads(meta_path.read_text(encoding="utf-8"))
+                if isinstance(loaded, dict):
+                    data = loaded
+            except (OSError, ValueError):
+                data = {}
+        nv = data.get("named_versions")
+        if not isinstance(nv, dict):
+            nv = {}
+        nv.pop(short_hash, None)
+        if clean_name:
+            nv[full_hash] = {"name": clean_name, "updated_at": datetime.now().isoformat()}
+        else:
+            nv.pop(full_hash, None)
+        if nv:
+            data["named_versions"] = nv
+        else:
+            data.pop("named_versions", None)
+        write_json_atomic(meta_path, data)
+        return {
+            "ok": True,
+            "commit_hash": full_hash,
+            "short_hash": short_hash,
+            "version_name": clean_name or None,
+            "commits": self.list_commits(project_id, limit=40),
+        }
 
     def _rev_exists(self, git_dir: Path, rev: str) -> bool:
         res = subprocess.run(
@@ -234,7 +310,11 @@ class GitTimelineService:
 
         self._skill_bridge.sync_project_metadata(proj_dir)
         ProjectJsonSync.ingest_project_json(self._storage, str(row["song_folder"]), str(proj_dir), str(git_dir), force=True)
-        return {"ok": True, "als_file": als_path.name, "commit_hash": clean_hash, "backup_tilde": sanitize_tilde(backup_path)}
+        named = _load_named_versions(proj_dir)
+        rev = subprocess.run(["git", "-C", str(git_dir), "rev-parse", "--verify", f"{clean_hash}^{{commit}}"], capture_output=True, text=True, check=False, timeout=5.0)
+        resolved = rev.stdout.strip() if rev.returncode == 0 and rev.stdout.strip() else clean_hash
+        v_name = named.get(resolved) or named.get(resolved[:7]) or named.get(clean_hash)
+        return {"ok": True, "als_file": als_path.name, "commit_hash": clean_hash, "version_name": v_name, "backup_tilde": sanitize_tilde(backup_path)}
 
     def create_experiment_branch(self, project_id: str, branch_name: str, commit_hash: str | None = None) -> dict[str, Any]:
         """Create and switch to an experiment Git branch, optionally anchored at commit_hash."""

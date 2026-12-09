@@ -155,6 +155,7 @@ class GitCommitDTO:
     body: str
     commit_kind: str  # auto | checkpoint | status | notes | audio | meta | asset | other
     bullets: tuple[str, ...] = field(default_factory=tuple)
+    version_name: str | None = None
 
 
 @dataclass(frozen=True)
