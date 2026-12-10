@@ -1,5 +1,5 @@
 {
-  "version": "1.4.1",
+  "version": "1.5.0",
   "finder_tag_colors": {"Blue": "#38bdf8", "Yellow": "#facc15", "Orange": "#fb923c", "Green": "#34d399", "Purple": "#a78bfa", "Gray": "#94a3b8", "Red": "#f87171"},
   "promo_export_dir": "~/Downloads/Studio Vault Promos",
   "songstats_mcp_url": "https://api.songstats.com/mcp",

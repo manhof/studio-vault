@@ -281,3 +281,14 @@
   color: var(--ink);
   font-weight: 700;
 }
+
+/* Multi-Track Bulk Selection Bar & Card/Row Highlights */
+.bulk-action-bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding: 8px 16px; background: color-mix(in srgb, var(--accent) 12%, var(--raised));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line-strong));
+}
+.bulk-bar-count { font-size: var(--fs-s); color: var(--ink); }
+.track-select-chk { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+.proj-card.is-selected { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent), 0 0 0 1px var(--accent); }
+.proj-table tbody tr.is-selected td { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); }

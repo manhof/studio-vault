@@ -3,6 +3,7 @@
  */
 
 import { api, coverUrl, el } from "./api.js";
+import { isSelectMode, isTrackSelected, makeTrackSelectCheckbox, renderBulkActionBar, toggleTrackSelection } from "./bulk_select_ui.js";
 import { Bus } from "./bus.js";
 import { applyFilters, formatTypeLabel } from "./filters.js";
 import { closeMixLauncherPopover, openAlsOrMixPicker } from "./mix_launcher.js";
@@ -91,16 +92,11 @@ export async function changeProjectStatus(projectId, newStatus, { recordUndo = t
   const existing = S.projects.find((item) => item.project_id === projectId);
   if (!existing || existing.status === newStatus) return;
   const prevStatus = existing.status;
-
   try {
     const updated = await api("update_project_status", { project_id: projectId, status: newStatus });
     const idx = S.projects.findIndex((item) => item.project_id === projectId);
     if (idx >= 0) S.projects[idx] = updated;
-
-    if (S.activeProjectId === projectId && S.activeDetail) {
-      Bus.emit("project:refresh", { projectId });
-    }
-
+    if (S.activeProjectId === projectId && S.activeDetail) Bus.emit("project:refresh", { projectId });
     if (recordUndo) {
       S.lastStatusUndo = { projectId, prevStatus, newStatus: updated.status, title: updated.title };
       toast(`${updated.title} → ${statusMeta(updated.status).label}`, { kind: "ok", actionLabel: "Undo [Z]", onAction: () => undoLastStatusMove() });
@@ -150,12 +146,14 @@ function buildProjectCard(p) {
 
   const changeAgo = fmtShortAgo(p.last_change_at);
   const stColor = statusMeta(p.status).color;
+  const selMode = isSelectMode(), isSel = isTrackSelected(p.project_id);
   const card = el("article", {
-    className: `proj-card${isPlaying ? " is-playing" : ""}`, draggable: "true",
+    className: `proj-card${isPlaying ? " is-playing" : ""}${isSel ? " is-selected" : ""}`, draggable: selMode ? "false" : "true",
     dataset: { projectId: p.project_id }, style: { "--status-color": stColor },
-    onClick: () => Bus.emit("project:open", { projectId: p.project_id, tab: "feedback" }),
+    onClick: (ev) => (selMode ? toggleTrackSelection(p.project_id, ev) : Bus.emit("project:open", { projectId: p.project_id, tab: "feedback" })),
   }, [
     el("div", { className: "card-top" }, [
+      selMode ? makeTrackSelectCheckbox(p.project_id) : null,
       renderArtworkThumb(p),
       el("div", { className: "card-headings" }, [
         el("div", { className: "card-title" }, p.title || "Untitled"),
@@ -252,12 +250,13 @@ function renderTableView(host) {
       dataset: { playProject: p.project_id }, onClick: (ev) => handleCardPlay(ev, p),
     }, isPlaying ? "⏸" : "▶");
 
+    const selMode = isSelectMode(), isSel = isTrackSelected(p.project_id);
     return el("tr", {
-      className: isPlaying ? "is-playing" : "", dataset: { projectId: p.project_id },
+      className: `${isPlaying ? "is-playing" : ""}${isSel ? " is-selected" : ""}`.trim(), dataset: { projectId: p.project_id },
       style: { "--status-color": stColor },
-      onClick: () => Bus.emit("project:open", { projectId: p.project_id, tab: "metadata" }),
+      onClick: (ev) => (selMode ? toggleTrackSelection(p.project_id, ev) : Bus.emit("project:open", { projectId: p.project_id, tab: "metadata" })),
     }, [
-      el("td", {}, el("strong", {}, p.title || "Untitled")),
+      el("td", {}, selMode ? el("div", { className: "pill-row" }, [makeTrackSelectCheckbox(p.project_id), el("strong", {}, p.title || "Untitled")]) : el("strong", {}, p.title || "Untitled")),
       el("td", {}, artistSubtitle(p)),
       el("td", {}, el("span", { className: `chip${p.project_type && p.project_type !== "original" ? " chip-type" : ""}` }, formatTypeLabel(p.project_type || "original"))),
       el("td", {}, statusSel),
@@ -324,6 +323,7 @@ function renderFeedbackQueue(host) {
 
 export function renderWorkspaceView() {
   closeMixLauncherPopover();
+  renderBulkActionBar();
   const host = document.getElementById("board-container");
   if (!host) return;
   host.innerHTML = "";
@@ -334,6 +334,7 @@ export function renderWorkspaceView() {
 
 export function initBoard() {
   Bus.on("theme:changed", () => { if (S.screen === "workspace") renderWorkspaceView(); });
+  Bus.on("bulk:changed", () => { if (S.screen === "workspace") renderWorkspaceView(); });
   Bus.on("playback:state", () => {
     const syncPlaying = (n) => n.classList.toggle("is-playing", n.dataset.projectId === S.player.projectId && S.player.playing);
     document.querySelectorAll(".proj-card[data-project-id]").forEach(syncPlaying);
