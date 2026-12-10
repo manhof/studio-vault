@@ -284,15 +284,19 @@ class PromoApiMixin:
     def api_batch_update_demo_submissions(
         self, items: list[dict[str, str]], recipient: str | None = None,
         sent_date: str | None = None, outcome: str | None = None, feedback: str | None = None,
+        feedback_mode: str = "replace",
     ) -> dict[str, Any]:
         """Group-edit multiple existing demo submissions across tracks (only provided fields)."""
         if not items:
             raise ValueError("Select at least one sent demo to update.")
+        mode = str(feedback_mode or "replace").strip().lower()
+        if mode not in ("replace", "append", "clear"):
+            raise ValueError(f"Unsupported feedback_mode '{feedback_mode}'. Allowed: replace, append, clear")
         clean_recipient = str(recipient).strip() if recipient is not None and str(recipient).strip() else None
         clean_date = str(sent_date).strip() if sent_date is not None and str(sent_date).strip() else None
         clean_outcome = _validate_outcome(outcome) if outcome is not None and str(outcome).strip() else None
-        clean_feedback = str(feedback).strip() if feedback is not None else None
-        if clean_recipient is None and clean_date is None and clean_outcome is None and clean_feedback is None:
+        clean_feedback = "" if mode == "clear" else (str(feedback).strip() if feedback is not None and str(feedback).strip() else None)
+        if clean_recipient is None and clean_date is None and clean_outcome is None and clean_feedback is None and mode != "clear":
             raise ValueError("Provide at least one field to update.")
 
         by_pid: dict[str, set[str]] = {}
@@ -315,8 +319,11 @@ class PromoApiMixin:
                             entry["sent_date"] = clean_date
                         if clean_outcome is not None:
                             entry["outcome"] = clean_outcome
-                        if clean_feedback is not None:
-                            entry["feedback"] = clean_feedback
+                        if mode == "clear":
+                            entry["feedback"] = ""
+                        elif clean_feedback is not None:
+                            prev = str(entry.get("feedback") or "").strip()
+                            entry["feedback"] = f"{prev}\n{clean_feedback}" if (mode == "append" and prev) else clean_feedback
                         entry["updated_at"] = now_iso
                         counter[0] += 1
 

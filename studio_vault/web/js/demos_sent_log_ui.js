@@ -4,7 +4,7 @@
 
 import { api, el } from "./api.js";
 import { Bus } from "./bus.js";
-import { toast } from "./toasts.js";
+import { modal, toast } from "./toasts.js";
 
 export const DEMO_OUTCOMES = [
   ["sent", "Sent"],
@@ -76,11 +76,59 @@ export async function renderSentLogView(host) {
       el("option", { value: "" }, "— Keep existing outcome —"),
       ...DEMO_OUTCOMES.map(([k, lbl]) => el("option", { value: k }, lbl)),
     ]);
-    const fbIn = el("textarea", { className: "text-input", rows: 2, placeholder: "Optional new feedback/notes (leave blank to keep existing)" });
+    const fbModeSel = el("select", { className: "select-input" }, [
+      el("option", { value: "append", selected: true }, "Append to existing notes"),
+      el("option", { value: "replace" }, "Replace existing notes"),
+      el("option", { value: "clear" }, "Clear notes"),
+    ]);
+    const fbIn = el("textarea", { className: "text-input", rows: 2, placeholder: "Optional feedback/response notes (leave blank to keep existing)" });
+    fbModeSel.addEventListener("change", () => { fbIn.disabled = fbModeSel.value === "clear"; });
     const applyBtn = el("button", { type: "button", className: "primary-btn", disabled: true }, "Apply Group Edit (0)");
+
+    const promptEditOne = async (it) => {
+      const eRec = el("input", { type: "text", className: "text-input", value: it.recipient || "" });
+      const eDate = el("input", { type: "date", className: "text-input", value: it.sent_date || todayIso() });
+      const eOut = el("select", { className: "select-input" }, DEMO_OUTCOMES.map(([k, lbl]) => el("option", { value: k, selected: k === String(it.outcome || "sent").toLowerCase() }, lbl)));
+      const eFb = el("textarea", { className: "text-input", rows: 3, placeholder: "Feedback or response notes..." });
+      eFb.value = it.feedback || "";
+      const ok = await modal({
+        title: `Edit Submission — ${it.title || "Track"}`,
+        body: el("div", { className: "form-stack" }, [
+          el("div", { className: "grid-2" }, [
+            el("label", { className: "field-label" }, [el("span", { className: "field-caption" }, "Response / Outcome"), eOut]),
+            el("label", { className: "field-label" }, [el("span", { className: "field-caption" }, "Sent Date"), eDate]),
+          ]),
+          el("label", { className: "field-label" }, [el("span", { className: "field-caption" }, "Recipient / Label"), eRec]),
+          el("label", { className: "field-label" }, [el("span", { className: "field-caption" }, "Feedback / Notes"), eFb]),
+        ]),
+        buttons: [{ label: "Cancel", value: false }, { label: "Save Changes", value: true, primary: true }],
+      });
+      if (!ok) return;
+      if (!eRec.value.trim()) {
+        toast("Recipient cannot be empty.", { kind: "error" });
+        return;
+      }
+      try {
+        await api("update_demo_submission", {
+          project_id: it.project_id, submission_id: it.submission_id,
+          recipient: eRec.value.trim(), sent_date: eDate.value || todayIso(),
+          outcome: eOut.value || "sent", feedback: eFb.value.trim(),
+        });
+        toast("Updated demo submission", { kind: "ok" });
+        Bus.emit("projects:reload");
+        await loadAll();
+      } catch (err) { toast(`Update failed: ${err.message}`, { kind: "error" }); }
+    };
+
+    const batchKeyOf = (it) => `${String(it.recipient || "").trim().toLowerCase()}::${String(it.sent_date || "").trim()}`;
 
     const updateList = () => {
       const visible = getFiltered();
+      const batchCounts = new Map();
+      for (const it of visible) {
+        const bk = batchKeyOf(it);
+        batchCounts.set(bk, (batchCounts.get(bk) || 0) + 1);
+      }
       headingEl.textContent = `Sent Demos (${selectedKeys.size} selected · ${visible.length}/${allItems.length} shown)`;
       applyBtn.disabled = selectedKeys.size === 0;
       applyBtn.textContent = `Apply Group Edit (${selectedKeys.size})`;
@@ -91,7 +139,9 @@ export async function renderSentLogView(host) {
       }
       for (const it of visible) {
         const key = `${it.project_id}::${it.submission_id}`;
-        listEl.appendChild(el("label", { className: "checklist-row" }, [
+        const bk = batchKeyOf(it);
+        const bCount = batchCounts.get(bk) || 0;
+        listEl.appendChild(el("div", { className: "checklist-row" }, [
           el("input", {
             type: "checkbox", checked: selectedKeys.has(key),
             onChange: (ev) => {
@@ -107,7 +157,19 @@ export async function renderSentLogView(host) {
               el("span", { className: "chip" }, outcomeLabel(it.outcome)),
               el("span", { className: "muted-meta mono" }, it.sent_date || ""),
             ]),
-            it.feedback ? el("span", { className: "muted-meta" }, it.feedback) : null,
+            it.feedback ? el("span", { className: "muted-meta", style: { whiteSpace: "pre-line" } }, it.feedback) : null,
+          ]),
+          el("div", { className: "row-actions" }, [
+            bCount >= 2 ? el("button", {
+              type: "button", className: "ghost-btn small-btn",
+              onClick: () => {
+                for (const m of visible) {
+                  if (batchKeyOf(m) === bk) selectedKeys.set(`${m.project_id}::${m.submission_id}`, { project_id: m.project_id, submission_id: m.submission_id });
+                }
+                updateList();
+              },
+            }, `Select Batch (${bCount})`) : null,
+            el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => promptEditOne(it) }, "Edit"),
           ]),
         ]));
       }
@@ -118,12 +180,13 @@ export async function renderSentLogView(host) {
 
     applyBtn.addEventListener("click", async () => {
       if (!selectedKeys.size) return;
-      const payload = { items: Array.from(selectedKeys.values()) };
+      const mode = fbModeSel.value || "append";
+      const payload = { items: Array.from(selectedKeys.values()), feedback_mode: mode };
       if (recIn.value.trim()) payload.recipient = recIn.value.trim();
       if (dateIn.value.trim()) payload.sent_date = dateIn.value.trim();
       if (outSel.value) payload.outcome = outSel.value;
-      if (fbIn.value.trim()) payload.feedback = fbIn.value.trim();
-      if (!payload.recipient && !payload.sent_date && !payload.outcome && !payload.feedback) {
+      if (mode !== "clear" && fbIn.value.trim()) payload.feedback = fbIn.value.trim();
+      if (!payload.recipient && !payload.sent_date && !payload.outcome && !payload.feedback && mode !== "clear") {
         toast("Choose at least one field (Outcome, Recipient, Date, or Notes) to update.", { kind: "error" });
         return;
       }
@@ -165,7 +228,10 @@ export async function renderSentLogView(host) {
         el("label", { className: "field-label" }, [el("span", { className: "field-caption" }, "Outcome"), outSel]),
         el("label", { className: "field-label" }, [el("span", { className: "field-caption" }, "Sent Date"), dateIn]),
       ]),
-      el("label", { className: "field-label" }, [el("span", { className: "field-caption" }, "Recipient / Label"), recIn]),
+      el("div", { className: "grid-2" }, [
+        el("label", { className: "field-label" }, [el("span", { className: "field-caption" }, "Recipient / Label"), recIn]),
+        el("label", { className: "field-label" }, [el("span", { className: "field-caption" }, "Notes Action"), fbModeSel]),
+      ]),
       el("label", { className: "field-label" }, [el("span", { className: "field-caption" }, "Feedback / Notes"), fbIn]),
       applyBtn,
     ]));

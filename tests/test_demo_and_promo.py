@@ -174,6 +174,18 @@ def test_batch_add_list_and_group_update_demo_submissions(tmp_path: Path) -> Non
         after = backend.api_list_all_demo_submissions()
         assert all(s["outcome"] == "heard" for s in after)
         assert all(s["feedback"] == "Winter promo pack" for s in after)
+
+        # Append mode preserves original notes + adds reply on a new line
+        items = [{"project_id": s["project_id"], "submission_id": s["submission_id"]} for s in after]
+        backend.api_batch_update_demo_submissions(items, outcome="feedback_received", feedback="A&R loved the groove", feedback_mode="append")
+        appended = backend.api_list_all_demo_submissions()
+        assert all(s["outcome"] == "feedback_received" and s["feedback"] == "Winter promo pack\nA&R loved the groove" for s in appended)
+
+        # Replace & clear modes
+        backend.api_batch_update_demo_submissions(items, feedback="Final verdict: hold", feedback_mode="replace")
+        assert all(s["feedback"] == "Final verdict: hold" for s in backend.api_list_all_demo_submissions())
+        backend.api_batch_update_demo_submissions(items, feedback_mode="clear")
+        assert all(s["feedback"] == "" for s in backend.api_list_all_demo_submissions())
     finally:
         backend.shutdown()
         storage.close()
@@ -208,3 +220,55 @@ def test_bootleg_flag_excludes_from_demos_and_youtube_link_persists(tmp_path: Pa
     finally:
         backend.shutdown()
         storage.close()
+
+
+def test_promo_panel_and_sent_log_edit_and_batch_ui_in_jsc() -> None:
+    import subprocess
+    import pytest
+
+    jsc = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc")
+    if not jsc.is_file():
+        pytest.skip("JavaScriptCore jsc not present")
+    repo_root = Path(__file__).resolve().parent.parent
+    js_dir = str(repo_root / "studio_vault" / "web" / "js")
+    probe = f"""
+const mk = (tag) => ({{ tagName: tag, className: "", style: {{}}, dataset: {{}}, children: [], _ev: {{}}, _at: {{}}, classList: {{ toggle(){{}}, add(){{}}, remove(){{}} }}, setAttribute(k, v){{ this._at[k] = v; }}, append(...a){{ a.flat().forEach((c) => c && typeof c === "object" && this.children.push(c)); }}, appendChild(c){{ this.children.push(c); return c; }}, addEventListener(k, f){{ this._ev[k] = f; }}, remove(){{}}, querySelector(){{ return null; }}, querySelectorAll(){{ return []; }}, set innerHTML(v){{ if (!v) this.children = []; }}, textContent: "", value: "" }});
+globalThis.window = globalThis; globalThis.location = {{ search: "?t=tok" }};
+globalThis.URLSearchParams = class {{ get(){{ return "tok"; }} }}; globalThis.navigator = {{}};
+globalThis.document = {{ body: mk("body"), documentElement: mk("html"), createElement: mk, createTextNode: (t) => ({{ textContent: t }}), getElementById: () => mk("div"), querySelector: () => ({{ content: "tok" }}), querySelectorAll: () => [], addEventListener(){{}} }};
+globalThis.setTimeout ??= () => 0; globalThis.clearTimeout ??= () => {{}};
+const batchRows = [
+  {{ project_id: "p1", title: "Track A", artist: "Art", submission_id: "s1", recipient: "Toolroom", sent_date: "2026-12-10", outcome: "sent", feedback: "Initial" }},
+  {{ project_id: "p2", title: "Track B", artist: "Art", submission_id: "s2", recipient: "Toolroom", sent_date: "2026-12-10", outcome: "sent", feedback: "Initial" }},
+];
+globalThis.fetch = async () => ({{ ok: true, json: async () => ({{ ok: true, result: batchRows }}) }});
+const tx = (n) => [n.textContent || "", ...(n.children || []).map(tx)].join(" ");
+const findTag = (n, tag) => [...(n.tagName === tag ? [n] : []), ...(n.children || []).flatMap((c) => findTag(c, tag))];
+(async () => {{
+  const {{ renderPromoTab }} = await import("{js_dir}/promo_panel.js");
+  const pHost = mk("div");
+  renderPromoTab(pHost, {{
+    project_id: "p1", song_folder_tilde: "~/Music",
+    demo_submissions: [
+      {{ id: "s1", recipient: "Defected", sent_date: "2026-12-09", outcome: "sent", feedback: "First send" }},
+      {{ id: "s2", recipient: "Toolroom", sent_date: "2026-12-10", outcome: "heard", feedback: "Second send" }},
+    ],
+    promo_reports: [],
+  }});
+  if (!tx(pHost).includes("Bulk Edit Checked Submissions")) throw new Error("Missing per-track bulk edit bar");
+  const editBtn = findTag(pHost, "button").find((b) => tx(b).trim() === "Edit");
+  if (!editBtn) throw new Error("Missing inline Edit button");
+  editBtn._ev.click();
+  if (!tx(pHost).includes("Save Changes")) throw new Error("Clicking Edit did not open inline editor");
+
+  const {{ renderSentLogView }} = await import("{js_dir}/demos_sent_log_ui.js");
+  const lHost = mk("div");
+  await renderSentLogView(lHost);
+  if (!tx(lHost).includes("Select Batch (2)") || !tx(lHost).includes("Append to existing notes")) throw new Error("Missing Select Batch or Notes Action");
+  const selBatch = findTag(lHost, "button").find((b) => tx(b).includes("Select Batch (2)"));
+  selBatch._ev.click();
+  if (!tx(lHost).includes("Apply Group Edit (2)")) throw new Error("Select Batch did not select both rows");
+  print("DEMO_EDIT_UI_OK");
+}})().catch((e) => {{ print("ERR:" + e); quit(1); }});"""
+    res = subprocess.run([str(jsc), "-m", "-e", probe], cwd=str(repo_root), capture_output=True, text=True, check=False)
+    assert res.returncode == 0 and "DEMO_EDIT_UI_OK" in res.stdout, res.stdout + res.stderr
