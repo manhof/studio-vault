@@ -3,7 +3,6 @@
  */
 
 import { el } from "./api.js";
-import { isSelectMode, toggleSelectMode } from "./bulk_select_ui.js";
 import { Bus } from "./bus.js";
 import { closeMixLauncherPopover } from "./mix_launcher.js";
 import { closeOpenMultiSelect, createMultiSelectDropdown } from "./multiselect.js";
@@ -270,10 +269,6 @@ export function renderFilterBar() {
       id: "filter-open-fb-btn", type: "button", className: "ghost-btn small-btn",
       onClick: () => { S.filters.onlyOpenFeedback = !S.filters.onlyOpenFeedback; emitChange(); },
     }, "Has Open Feedback");
-    const selectBtn = el("button", {
-      id: "filter-select-tracks-btn", type: "button", className: "ghost-btn small-btn",
-      onClick: () => toggleSelectMode(),
-    }, "Select Tracks");
     const sortSel = el("select", {
       id: "filter-sort-select", className: "set-select filter-select", "aria-label": "Sort projects",
       onChange: (e) => { S.filters.sortBy = e.target.value; emitChange(); },
@@ -289,7 +284,7 @@ export function renderFilterBar() {
 
     bar.append(
       el("div", { className: "filter-search-wrap" }, searchInput),
-      statusDropdown.root, typeDropdown.root, collabDropdown.root, fbBtn, selectBtn, sortSel,
+      statusDropdown.root, typeDropdown.root, collabDropdown.root, fbBtn, sortSel,
       el("div", { className: "filter-meta" }, [
         el("span", { id: "filter-count-label", className: "mono" }, ""),
         el("button", { id: "filter-reset-btn", type: "button", className: "ghost-btn small-btn", hidden: true, onClick: () => resetFilters() }, "Reset"),
@@ -308,8 +303,6 @@ export function renderFilterBar() {
 
   const fbBtn = document.getElementById("filter-open-fb-btn");
   if (fbBtn) fbBtn.className = f.onlyOpenFeedback ? "primary-btn small-btn" : "ghost-btn small-btn";
-  const selBtn = document.getElementById("filter-select-tracks-btn");
-  if (selBtn) selBtn.className = isSelectMode() ? "primary-btn small-btn" : "ghost-btn small-btn";
   const sortSel = document.getElementById("filter-sort-select");
   if (sortSel) sortSel.value = f.sortBy;
   const countEl = document.getElementById("filter-count-label");
@@ -323,10 +316,6 @@ export function initFilters() {
   if (!themeBound) {
     themeBound = true;
     Bus.on("theme:changed", () => { if (S.screen === "workspace") renderFilterBar(); });
-    Bus.on("bulk:changed", () => {
-      const selBtn = document.getElementById("filter-select-tracks-btn");
-      if (selBtn) selBtn.className = isSelectMode() ? "primary-btn small-btn" : "ghost-btn small-btn";
-    });
   }
   applyFilters();
   renderFilterBar();

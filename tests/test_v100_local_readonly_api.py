@@ -194,7 +194,7 @@ def test_v1_endpoints_method_lock_security_and_zero_db_mutation(tmp_path: Path, 
             txt = raw.decode("utf-8")
             assert ("/" + "Users/") not in txt
             payload = json.loads(txt)
-            assert payload["ok"] is True and payload["version"] == "1.5.0" and payload["api_version"] == "v1" and payload["read_only"] is True
+            assert payload["ok"] is True and payload["version"] == "1.5.1" and payload["api_version"] == "v1" and payload["read_only"] is True
             if path.endswith("collab_mode=solo"):
                 assert payload["data"]["total"] == 0
 
@@ -206,7 +206,7 @@ def test_v1_endpoints_method_lock_security_and_zero_db_mutation(tmp_path: Path, 
         # OpenAPI 3.1.0 schema at root
         st_oa, _, raw_oa = _http_req(port, "GET", "/v1/openapi.json")
         oa = json.loads(raw_oa.decode("utf-8"))
-        assert st_oa == 200 and oa["openapi"] == "3.1.0" and oa["info"]["version"] == "1.5.0"
+        assert st_oa == 200 and oa["openapi"] == "3.1.0" and oa["info"]["version"] == "1.5.1"
         assert "/projects/{project_id}" in oa["paths"]
 
         # HEAD + Artwork binary, and ensure raw audio streaming is absent (404)

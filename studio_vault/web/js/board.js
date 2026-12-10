@@ -3,7 +3,7 @@
  */
 
 import { api, coverUrl, el } from "./api.js";
-import { isSelectMode, isTrackSelected, makeTrackSelectCheckbox, renderBulkActionBar, toggleTrackSelection } from "./bulk_select_ui.js";
+import { isTrackSelected, makeSelectAllCheckbox, makeTrackSelectCheckbox, renderBulkActionBar } from "./bulk_select_ui.js";
 import { Bus } from "./bus.js";
 import { applyFilters, formatTypeLabel } from "./filters.js";
 import { closeMixLauncherPopover, openAlsOrMixPicker } from "./mix_launcher.js";
@@ -146,14 +146,14 @@ function buildProjectCard(p) {
 
   const changeAgo = fmtShortAgo(p.last_change_at);
   const stColor = statusMeta(p.status).color;
-  const selMode = isSelectMode(), isSel = isTrackSelected(p.project_id);
+  const isSel = isTrackSelected(p.project_id);
   const card = el("article", {
-    className: `proj-card${isPlaying ? " is-playing" : ""}${isSel ? " is-selected" : ""}`, draggable: selMode ? "false" : "true",
+    className: `proj-card${isPlaying ? " is-playing" : ""}${isSel ? " is-selected" : ""}`, draggable: "true",
     dataset: { projectId: p.project_id }, style: { "--status-color": stColor },
-    onClick: (ev) => (selMode ? toggleTrackSelection(p.project_id, ev) : Bus.emit("project:open", { projectId: p.project_id, tab: "feedback" })),
+    onClick: () => Bus.emit("project:open", { projectId: p.project_id, tab: "feedback" }),
   }, [
     el("div", { className: "card-top" }, [
-      selMode ? makeTrackSelectCheckbox(p.project_id) : null,
+      makeTrackSelectCheckbox(p.project_id),
       renderArtworkThumb(p),
       el("div", { className: "card-headings" }, [
         el("div", { className: "card-title" }, p.title || "Untitled"),
@@ -250,13 +250,14 @@ function renderTableView(host) {
       dataset: { playProject: p.project_id }, onClick: (ev) => handleCardPlay(ev, p),
     }, isPlaying ? "⏸" : "▶");
 
-    const selMode = isSelectMode(), isSel = isTrackSelected(p.project_id);
+    const isSel = isTrackSelected(p.project_id);
     return el("tr", {
       className: `${isPlaying ? "is-playing" : ""}${isSel ? " is-selected" : ""}`.trim(), dataset: { projectId: p.project_id },
       style: { "--status-color": stColor },
-      onClick: (ev) => (selMode ? toggleTrackSelection(p.project_id, ev) : Bus.emit("project:open", { projectId: p.project_id, tab: "metadata" })),
+      onClick: () => Bus.emit("project:open", { projectId: p.project_id, tab: "metadata" }),
     }, [
-      el("td", {}, selMode ? el("div", { className: "pill-row" }, [makeTrackSelectCheckbox(p.project_id), el("strong", {}, p.title || "Untitled")]) : el("strong", {}, p.title || "Untitled")),
+      el("td", { className: "col-select", onClick: (ev) => ev.stopPropagation() }, makeTrackSelectCheckbox(p.project_id)),
+      el("td", {}, el("strong", {}, p.title || "Untitled")),
       el("td", {}, artistSubtitle(p)),
       el("td", {}, el("span", { className: `chip${p.project_type && p.project_type !== "original" ? " chip-type" : ""}` }, formatTypeLabel(p.project_type || "original"))),
       el("td", {}, statusSel),
@@ -278,6 +279,7 @@ function renderTableView(host) {
 
   host.appendChild(el("div", { className: "table-scroll" }, el("table", { className: "proj-table" }, [
     el("thead", {}, el("tr", {}, [
+      el("th", { className: "col-select" }, makeSelectAllCheckbox()),
       el("th", { className: "sortable", onClick: () => toggleTableSort("title_asc", "title_desc") }, "Title"),
       el("th", {}, "Artist / Collabs"),
       el("th", {}, "Type"),

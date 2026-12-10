@@ -1,8 +1,8 @@
-# Studio Vault — Executive Master Plan (`v1.5.0`)
+# Studio Vault — Executive Master Plan (`v1.5.1`)
 
 ## 1. TL;DR
 
-**Studio Vault (`1.5.0`)** is a 100% standalone macOS desktop application (`com.studiovault.app`) combining a Cocoa `pywebview` shell, token-secured loopback HTTP/1.1 byte-range server, SQLite WAL cache, zero-build Vanilla ES Modules, native `.als` version/diff/Finder engine with **Named Versions** (`named_versions` in `project.json` + quick-jump restore), collapsible searchable in-app + PDF User Guide (`user_guide.json`, `help_guide_ui.js`, `docs/Studio-Vault-User-Guide.pdf`), automated `/Applications` installer & Dock launcher (`scripts/install_latest_app.sh`), and a local read-only `/v1` REST API.
+**Studio Vault (`1.5.1`)** is a 100% standalone macOS desktop application (`com.studiovault.app`) combining a Cocoa `pywebview` shell, token-secured loopback HTTP/1.1 byte-range server, SQLite WAL cache, zero-build Vanilla ES Modules, native `.als` version/diff/Finder engine with **Named Versions** (`named_versions` in `project.json` + quick-jump restore), collapsible searchable in-app + PDF User Guide (`user_guide.json`, `help_guide_ui.js`, `docs/Studio-Vault-User-Guide.pdf`), automated `/Applications` installer & Dock launcher (`scripts/install_latest_app.sh`), and a local read-only `/v1` REST API.
 
 **Versioning Policy (`MAJOR.MINOR.PATCH`)**: `PATCH` (`1.2.x`) = bug fixes, alignment/color polish, copy cleanups; `MINOR` (`1.x.0`) = backward-compatible user-facing features/workflows; `MAJOR` (`x.0.0`) = breaking `/v1` API or `project.json` schema changes.
 

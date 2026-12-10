@@ -290,5 +290,6 @@
 }
 .bulk-bar-count { font-size: var(--fs-s); color: var(--ink); }
 .track-select-chk { width: 16px; height: 16px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+.col-select { width: 34px; text-align: center; padding-left: 8px; padding-right: 4px; }
 .proj-card.is-selected { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent), 0 0 0 1px var(--accent); }
 .proj-table tbody tr.is-selected td { background: color-mix(in srgb, var(--accent) 16%, var(--bg)); }
