@@ -13,7 +13,15 @@ import { modal, toast } from "./toasts.js";
 
 const DEFAULT_TYPES = ["original", "remix", "bootleg", "edit", "radio_show", "dj_mix"];
 
-const parseCsv = (raw) => String(raw || "").split(",").map((s) => s.trim()).filter(Boolean);
+const parseCsv = (raw) => {
+  const seen = new Set();
+  return String(raw || "").split(",").map((s) => s.trim()).filter((s) => {
+    const k = s.toLowerCase();
+    if (!k || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+};
 
 function fieldWrap(label, control) {
   return el("label", { className: "field-label" }, [el("span", { className: "field-caption" }, label), control]);
@@ -82,20 +90,24 @@ export async function openBulkEditModal(projectIds) {
   const pickArtBtn = el("button", {
     type: "button", className: "ghost-btn small-btn",
     onClick: async () => {
-      try {
+      let anyMutated = false;
+  try {
         const picked = await api("choose_image_file");
         if (picked) artIn.value = picked;
       } catch (err) { toast(err.message, { kind: "error" }); }
     },
   }, "Choose Image…");
 
-  // Tab 2: Log New Demo Send
-  const logRecIn = el("input", { type: "text", className: "text-input", placeholder: "Label, A&R, or DJ (e.g. Defected Records)" });
-  const logDateIn = el("input", { type: "date", className: "text-input", value: todayIso() });
-  const logOutSel = el("select", { className: "select-input" }, DEMO_OUTCOMES.map(([k, lbl]) => el("option", { value: k }, lbl)));
-  const logFbIn = el("textarea", { className: "text-input", rows: 3, placeholder: "Optional feedback or send notes..." });
+  // Tab 2: Log New Demo Sends (repeatable label rows + comma-separated labels)
+  const makeLogRow = (seed = {}) => ({
+    recIn: el("input", { type: "text", className: "text-input", placeholder: "Label(s), A&R, or DJ (comma-separated for multiple)" }),
+    dateIn: el("input", { type: "date", className: "text-input", value: seed.date || todayIso() }),
+    outSel: el("select", { className: "select-input" }, DEMO_OUTCOMES.map(([k, lbl]) => el("option", { value: k, selected: k === (seed.outcome || "sent") }, lbl))),
+    fbIn: el("textarea", { className: "text-input", rows: 2, placeholder: "Optional feedback or send notes..." }),
+  });
+  const logRows = [makeLogRow()];
 
-  // Tab 3: Update Existing Demo Sends
+  // Tab 3: Update Existing Demo Sends (+ optional "Also Sent to Another Label")
   const targetRecSel = el("select", { className: "select-input" }, [
     el("option", { value: "__all__" }, `All Demo Sends on Selected Tracks (${existingSubs.length})`),
     ...Array.from(recGroups.entries()).map(([k, g]) =>
@@ -113,8 +125,12 @@ export async function openBulkEditModal(projectIds) {
     el("option", { value: "replace" }, "Replace existing notes"),
     el("option", { value: "clear" }, "Clear notes"),
   ]);
-  const updFbIn = el("textarea", { className: "text-input", rows: 3, placeholder: "Label reply, A&R feedback, or notes..." });
+  const updFbIn = el("textarea", { className: "text-input", rows: 2, placeholder: "Label reply, A&R feedback, or notes..." });
   updModeSel.addEventListener("change", () => { updFbIn.disabled = updModeSel.value === "clear"; });
+  const extraRecIn = el("input", { type: "text", className: "text-input", placeholder: "Optional: another label(s) you also sent these to..." });
+  const extraDateIn = el("input", { type: "date", className: "text-input", value: todayIso() });
+  const extraOutSel = el("select", { className: "select-input" }, DEMO_OUTCOMES.map(([k, lbl]) => el("option", { value: k }, lbl)));
+  const extraFbIn = el("input", { type: "text", className: "text-input", placeholder: "Optional notes for this additional label..." });
 
   const renderBody = () => {
     bodyHost.innerHTML = "";
@@ -137,11 +153,33 @@ export async function openBulkEditModal(projectIds) {
         fieldWrap("Album Artwork (Local Image or URL)", el("div", { className: "inline-form" }, [artIn, pickArtBtn])),
       );
     } else if (activeTab === "log") {
-      bodyHost.append(
-        el("div", { className: "grid-2" }, [fieldWrap("Recipient / Label", logRecIn), fieldWrap("Sent Date", logDateIn)]),
-        fieldWrap("Response / Outcome", logOutSel),
-        fieldWrap("Feedback / Notes", logFbIn),
-      );
+      if (recGroups.size) {
+        bodyHost.appendChild(el("div", { className: "pill-row" }, [
+          el("span", { className: "muted-meta" }, "Already sent to:"),
+          ...Array.from(recGroups.values()).map((g) => el("span", { className: "chip" }, `${g.label} (${g.items.length})`)),
+        ]));
+      }
+      logRows.forEach((row, idx) => {
+        bodyHost.appendChild(el("div", { className: "card-subtle form-stack" }, [
+          logRows.length > 1 ? el("div", { className: "section-header" }, [
+            el("strong", { className: "muted-meta" }, `Label Send #${idx + 1}`),
+            el("button", { type: "button", className: "ghost-btn small-btn", onClick: () => { logRows.splice(idx, 1); renderBody(); } }, "× Remove"),
+          ]) : null,
+          el("div", { className: "grid-2" }, [fieldWrap("Recipient / Label(s)", row.recIn), fieldWrap("Sent Date", row.dateIn)]),
+          fieldWrap("Response / Outcome", row.outSel),
+          fieldWrap("Feedback / Notes", row.fbIn),
+        ]));
+      });
+      bodyHost.appendChild(el("div", { className: "row-actions" }, [
+        el("button", {
+          type: "button", className: "ghost-btn small-btn",
+          onClick: () => {
+            const last = logRows[logRows.length - 1];
+            logRows.push(makeLogRow({ date: last?.dateIn.value || todayIso(), outcome: last?.outSel.value || "sent" }));
+            renderBody();
+          },
+        }, "+ Add Another Label"),
+      ]));
     } else if (!existingSubs.length) {
       bodyHost.appendChild(el("p", { className: "empty-hint" }, 'None of the selected tracks have logged demo sends yet. Switch to "Log Demo Send" to add one.'));
     } else {
@@ -150,6 +188,11 @@ export async function openBulkEditModal(projectIds) {
         el("div", { className: "grid-2" }, [fieldWrap("Response / Outcome", updOutSel), fieldWrap("Sent Date", updDateIn)]),
         el("div", { className: "grid-2" }, [fieldWrap("Rename Label / Recipient", updRecIn), fieldWrap("Notes Action", updModeSel)]),
         fieldWrap("Feedback / Notes", updFbIn),
+        el("div", { className: "card-subtle form-stack" }, [
+          el("strong", { className: "muted-meta" }, "Also Sent to Another Label (Optional)"),
+          el("div", { className: "grid-2" }, [fieldWrap("Additional Label(s)", extraRecIn), fieldWrap("Sent Date", extraDateIn)]),
+          el("div", { className: "grid-2" }, [fieldWrap("Response / Outcome", extraOutSel), fieldWrap("Notes", extraFbIn)]),
+        ]),
       );
     }
   };
@@ -162,6 +205,7 @@ export async function openBulkEditModal(projectIds) {
   });
   if (!ok) return;
 
+  let anyMutated = false;
   try {
     if (activeTab === "details") {
       const baseFields = {};
@@ -187,7 +231,8 @@ export async function openBulkEditModal(projectIds) {
       let okCount = 0;
       let failCount = 0;
       for (const pid of pids) {
-        try {
+        let anyMutated = false;
+  try {
           if (newStatus) await api("update_project_status", { project_id: pid, status: newStatus });
           const fields = { ...baseFields };
           const cur = byId.get(pid) || {};
@@ -217,34 +262,56 @@ export async function openBulkEditModal(projectIds) {
     }
 
     if (activeTab === "log") {
-      if (!logRecIn.value.trim()) { toast("Enter a label or recipient first.", { kind: "error" }); return; }
-      const res = await api("batch_add_demo_submissions", {
-        project_ids: pids, recipient: logRecIn.value.trim(),
-        sent_date: logDateIn.value || todayIso(), outcome: logOutSel.value || "sent", feedback: logFbIn.value.trim(),
-      });
-      toast(`Logged demo send to ${logRecIn.value.trim()} on ${res.updated_count} track(s)`, { kind: "ok" });
+      const entries = [];
+      for (const row of logRows) {
+        for (const rec of parseCsv(row.recIn.value)) {
+          entries.push({ recipient: rec, sent_date: row.dateIn.value || todayIso(), outcome: row.outSel.value || "sent", feedback: row.fbIn.value.trim() });
+        }
+      }
+      if (!entries.length) { toast("Enter at least one label or recipient first.", { kind: "error" }); return; }
+      let loggedLabels = 0;
+      for (const e of entries) {
+        await api("batch_add_demo_submissions", { project_ids: pids, ...e });
+        anyMutated = true;
+        loggedLabels += 1;
+      }
+      const names = entries.map((e) => e.recipient).join(", ");
+      toast(`Logged ${loggedLabels} label send(s) (${names}) on ${pids.length} track(s)`, { kind: "ok" });
     } else {
-      const targetKey = targetRecSel.value;
-      const targets = targetKey === "__all__" ? existingSubs : (recGroups.get(targetKey)?.items || []);
-      if (!targets.length) { toast("No matching demo sends to update.", { kind: "error" }); return; }
+      const extraLabels = parseCsv(extraRecIn.value);
       const mode = updModeSel.value || "append";
-      const payload = {
-        items: targets.map((s) => ({ project_id: s.project_id, submission_id: s.submission_id })),
-        feedback_mode: mode,
-      };
-      if (updRecIn.value.trim()) payload.recipient = updRecIn.value.trim();
-      if (updDateIn.value.trim()) payload.sent_date = updDateIn.value.trim();
-      if (updOutSel.value) payload.outcome = updOutSel.value;
-      if (mode !== "clear" && updFbIn.value.trim()) payload.feedback = updFbIn.value.trim();
-      if (!payload.recipient && !payload.sent_date && !payload.outcome && !payload.feedback && mode !== "clear") {
-        toast("Choose at least one field to update.", { kind: "error" });
+      const hasUpd = Boolean(updRecIn.value.trim() || updDateIn.value.trim() || updOutSel.value || (mode !== "clear" && updFbIn.value.trim()) || mode === "clear");
+      if (!hasUpd && !extraLabels.length) {
+        toast("Choose at least one field to update or add an additional label.", { kind: "error" });
         return;
       }
-      const res = await api("batch_update_demo_submissions", payload);
-      toast(`Updated ${res.updated_count} demo submission(s)`, { kind: "ok" });
+      const msgs = [];
+      if (hasUpd) {
+        const targetKey = targetRecSel.value;
+        const targets = targetKey === "__all__" ? existingSubs : (recGroups.get(targetKey)?.items || []);
+        if (!targets.length) { toast("No matching demo sends to update.", { kind: "error" }); return; }
+        const payload = { items: targets.map((s) => ({ project_id: s.project_id, submission_id: s.submission_id })), feedback_mode: mode };
+        if (updRecIn.value.trim()) payload.recipient = updRecIn.value.trim();
+        if (updDateIn.value.trim()) payload.sent_date = updDateIn.value.trim();
+        if (updOutSel.value) payload.outcome = updOutSel.value;
+        if (mode !== "clear" && updFbIn.value.trim()) payload.feedback = updFbIn.value.trim();
+        const res = await api("batch_update_demo_submissions", payload);
+        anyMutated = true;
+        msgs.push(`updated ${res.updated_count} send(s)`);
+      }
+      for (const rec of extraLabels) {
+        await api("batch_add_demo_submissions", {
+          project_ids: pids, recipient: rec,
+          sent_date: extraDateIn.value || todayIso(), outcome: extraOutSel.value || "sent", feedback: extraFbIn.value.trim(),
+        });
+        anyMutated = true;
+      }
+      if (extraLabels.length) msgs.push(`logged ${extraLabels.length} additional label(s) (${extraLabels.join(", ")})`);
+      toast(`Bulk demo edit: ${msgs.join(" & ")}`, { kind: "ok" });
     }
     Bus.emit("projects:reload");
   } catch (err) {
+    if (anyMutated) Bus.emit("projects:reload");
     toast(`Bulk edit failed: ${err.message}`, { kind: "error" });
   }
 }

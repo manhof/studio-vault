@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-__version__ = "1.5.1"
+__version__ = "1.5.2"
 APP_NAME = "Studio Vault"
 APP_SLUG = "studio-vault"
 BUNDLE_ID = "com.studiovault.app"

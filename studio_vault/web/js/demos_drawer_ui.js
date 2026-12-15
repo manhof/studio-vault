@@ -136,7 +136,7 @@ export async function renderDemosDrawer(container, { mode = "unsigned" } = {}) {
     const listEl = el("div", { className: "checklist-list" });
     const exportBtn = el("button", { type: "button", className: "primary-btn", disabled: true }, `${m.copyBtn} (0)`);
 
-    const recIn = el("input", { type: "text", className: "text-input", placeholder: "Label, A&R, or DJ (e.g. Defected Records)" });
+    const recIn = el("input", { type: "text", className: "text-input", placeholder: "Label(s), A&R, or DJ (comma-separated for multiple)" });
     const dateIn = el("input", { type: "date", className: "text-input", value: todayIso() });
     const outSel = el("select", { className: "select-input" }, DEMO_OUTCOMES.map(([k, lbl]) => el("option", { value: k }, lbl)));
     const fbIn = el("textarea", { className: "text-input", rows: 2, placeholder: "Optional notes or link sent..." });
@@ -224,20 +224,24 @@ export async function renderDemosDrawer(container, { mode = "unsigned" } = {}) {
 
     logBtn.addEventListener("click", async () => {
       if (!selectedIds.size) return;
-      if (!recIn.value.trim()) {
+      const labels = recIn.value.split(",").map((s) => s.trim()).filter(Boolean);
+      if (!labels.length) {
         toast("Enter a recipient/label before logging a batch demo send.", { kind: "error" });
         return;
       }
       logBtn.disabled = true;
       try {
-        const res = await api("batch_add_demo_submissions", {
-          project_ids: Array.from(selectedIds),
-          recipient: recIn.value.trim(),
-          sent_date: dateIn.value || todayIso(),
-          outcome: outSel.value || "sent",
-          feedback: fbIn.value.trim(),
-        });
-        toast(`Logged demo send to ${recIn.value.trim()} on ${res.updated_count} track(s)`, { kind: "ok" });
+        const pids = Array.from(selectedIds);
+        for (const rec of labels) {
+          await api("batch_add_demo_submissions", {
+            project_ids: pids,
+            recipient: rec,
+            sent_date: dateIn.value || todayIso(),
+            outcome: outSel.value || "sent",
+            feedback: fbIn.value.trim(),
+          });
+        }
+        toast(`Logged demo send to ${labels.join(", ")} on ${pids.length} track(s)`, { kind: "ok" });
         fbIn.value = "";
         Bus.emit("projects:reload");
       } catch (err) {
