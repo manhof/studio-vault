@@ -90,8 +90,7 @@ export async function openBulkEditModal(projectIds) {
   const pickArtBtn = el("button", {
     type: "button", className: "ghost-btn small-btn",
     onClick: async () => {
-      let anyMutated = false;
-  try {
+      try {
         const picked = await api("choose_image_file");
         if (picked) artIn.value = picked;
       } catch (err) { toast(err.message, { kind: "error" }); }
@@ -214,9 +213,11 @@ export async function openBulkEditModal(projectIds) {
       if (artistIn.value.trim()) baseFields.artist = artistIn.value.trim();
       if (remixerIn.value.trim()) baseFields.remixer = remixerIn.value.trim();
       if (genreIn.value.trim()) baseFields.genre = genreIn.value.trim();
-      if (albumIn.value.trim()) baseFields.album = albumIn.value.trim();
-      if (labelIn.value.trim()) baseFields.label = labelIn.value.trim();
-      if (relDateIn.value.trim()) baseFields.release_date = relDateIn.value.trim();
+      const relPatch = {};
+      if (albumIn.value.trim()) relPatch.album = albumIn.value.trim();
+      if (labelIn.value.trim()) relPatch.label = labelIn.value.trim();
+      if (relDateIn.value.trim()) relPatch.release_date = relDateIn.value.trim();
+      if (Object.keys(relPatch).length) baseFields.release = relPatch;
       const featVals = parseCsv(featIn.value);
       const collabVals = parseCsv(collabIn.value);
       const artSrc = artIn.value.trim();
@@ -231,8 +232,7 @@ export async function openBulkEditModal(projectIds) {
       let okCount = 0;
       let failCount = 0;
       for (const pid of pids) {
-        let anyMutated = false;
-  try {
+        try {
           if (newStatus) await api("update_project_status", { project_id: pid, status: newStatus });
           const fields = { ...baseFields };
           const cur = byId.get(pid) || {};

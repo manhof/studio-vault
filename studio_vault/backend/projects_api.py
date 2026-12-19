@@ -247,8 +247,8 @@ class ProjectsApiMixin:
             rel = dict(data["release"]) if isinstance(data.get("release"), dict) else {}
             if "genre" in patch:
                 rel["genre"] = data["genre"] = _clean_opt_str(patch["genre"])
-            if isinstance(patch.get("release"), dict):
-                rel_in = patch["release"]
+            rel_in = {**{k: patch[k] for k in ("album", "label", "release_date") if k in patch}, **(patch["release"] if isinstance(patch.get("release"), dict) else {})}
+            if rel_in:
                 if "label" in rel_in:
                     rel["label"] = self.skill_bridge.normalize_label(rel_in["label"])
                 for rk in ("album", "release_date", "catalog_number", "isrc", "upc", "genre"):

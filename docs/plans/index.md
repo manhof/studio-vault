@@ -1,6 +1,6 @@
-# Studio Vault Plan Index (`v1.5.2`)
+# Studio Vault Plan Index (`v1.5.3`)
 
-Current Version: `1.5.2` (`com.studiovault.app`)
+Current Version: `1.5.3` (`com.studiovault.app`)
 
 | ID | Status | Summary | Artifact |
 | :--- | :--- | :--- | :--- |

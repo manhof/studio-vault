@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client, json, logging, re, subprocess, threading
 from collections.abc import Callable, Collection, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import date
 from typing import Any
 from urllib import error as url_err, parse as url_parse
 from studio_vault.config.paths import sanitize_tilde
@@ -307,7 +308,8 @@ def batch_enrich_released_projects(
     signed_all = effective_signed_statuses(settings_obj)
     allowed = signed_all if include_unreleased else (effective_released_statuses(settings_obj) or signed_all)
     id_filter = set(project_ids) if project_ids is not None else None
-    targets = [r for r in storage.list_raw_project_rows() if str(r.get("status") or "").strip().lower() in allowed and (id_filter is None or r["project_id"] in id_filter)]
+    today_iso = date.today().isoformat()
+    targets = [r for r in storage.list_raw_project_rows() if (id_filter is None or r["project_id"] in id_filter) and (str(r.get("status") or "").strip().lower() in allowed or (str(r.get("status") or "").strip().lower() in signed_all and isinstance(r.get("release"), dict) and bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", rd := str(r["release"].get("release_date") or "").strip()[:10])) and rd <= today_iso))]
     sc_url, bc_urls = infer_profile_urls(storage, settings_obj)
     total = len(targets)
     target_hints = list(dict.fromkeys(s for r in targets for s in (str(r.get("title") or "").strip(), str((r.get("release") or {}).get("album") or "").strip() if isinstance(r.get("release"), dict) else "") if s))

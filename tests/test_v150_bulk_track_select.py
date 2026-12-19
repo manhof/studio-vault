@@ -116,3 +116,73 @@ const findTag = (n, tag) => [...(n.tagName === tag ? [n] : []), ...(n.children |
 }})().catch((e) => {{ print("ERR:" + e); quit(1); }});"""
     res = subprocess.run([str(jsc), "-m", "-e", probe], cwd=str(REPO_ROOT), capture_output=True, text=True, check=False)
     assert res.returncode == 0 and "MULTI_LABEL_BULK_OK" in res.stdout, res.stdout + res.stderr
+
+
+def test_update_project_metadata_persists_top_level_and_nested_release_fields(tmp_path: Path) -> None:
+    import json
+    from studio_vault.backend import AppBackend
+    from studio_vault.config.settings import AppSettings
+    from studio_vault.storage import StudioStorage
+    from studio_vault.storage.json_sync import ProjectJsonSync
+
+    song_dir = tmp_path / "EP Track"
+    proj_dir = song_dir / "EP Track Project"
+    proj_dir.mkdir(parents=True)
+    (proj_dir / "project.json").write_text(
+        json.dumps({"title": "EP Track", "artist": "Art", "status": "signed/released", "release": {}}),
+        encoding="utf-8",
+    )
+    storage = StudioStorage(tmp_path / "vault_v153.db")
+    storage.save_settings(AppSettings(watcher_enabled=False, spotlight_discovery_enabled=False))
+    pid = ProjectJsonSync.ingest_project_json(storage, str(song_dir), str(proj_dir), None, force=True)
+    backend = AppBackend(storage, auto_start_background=False)
+    try:
+        # Top-level album/label/release_date must persist into release
+        d1 = backend.api_update_project_metadata(pid, fields={"album": "303s EP", "label": "Quack Squawk Honk", "release_date": "2026-12-18"})
+        assert d1["release"]["album"] == "303s EP"
+        assert d1["release"]["label"] == "Quack Squawk Honk"
+        assert d1["release"]["release_date"] == "2026-12-18"
+        # Nested release overrides cleanly too
+        d2 = backend.api_update_project_metadata(pid, fields={"release": {"album": "303s Deluxe"}})
+        assert d2["release"]["album"] == "303s Deluxe"
+        on_disk = json.loads((proj_dir / "project.json").read_text(encoding="utf-8"))
+        assert on_disk["release"]["album"] == "303s Deluxe" and on_disk["release"]["label"] == "Quack Squawk Honk"
+    finally:
+        backend.shutdown()
+        storage.close()
+
+
+def test_batch_enrich_includes_past_due_signed_unreleased_tracks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import json
+    from studio_vault.backend import AppBackend
+    from studio_vault.config.settings import AppSettings
+    from studio_vault.core import release_enricher
+    from studio_vault.storage import StudioStorage
+    from studio_vault.storage.json_sync import ProjectJsonSync
+
+    storage = StudioStorage(tmp_path / "vault_pastdue.db")
+    storage.save_settings(AppSettings(watcher_enabled=False, spotlight_discovery_enabled=False))
+    pids = {}
+    for name, rdate in (("Past Due Track", "2020-01-01"), ("Future Track", "2099-12-31")):
+        sdir = tmp_path / name
+        pdir = sdir / f"{name} Project"
+        pdir.mkdir(parents=True)
+        (pdir / "project.json").write_text(
+            json.dumps({"title": name, "artist": "Art", "status": "signed/unreleased", "release": {"release_date": rdate}}),
+            encoding="utf-8",
+        )
+        pids[name] = ProjectJsonSync.ingest_project_json(storage, str(sdir), str(pdir), None, force=True)
+    backend = AppBackend(storage, auto_start_background=False)
+    seen: list[str] = []
+    monkeypatch.setattr(release_enricher, "infer_profile_urls", lambda *_a, **_k: (None, []))
+    monkeypatch.setattr(release_enricher, "fetch_soundcloud_catalog_index", lambda *_a, **_k: [])
+    monkeypatch.setattr(release_enricher, "fetch_bandcamp_catalog_index", lambda *_a, **_k: [])
+    monkeypatch.setattr(release_enricher, "prefetch_link_ownership_map", lambda *_a, **_k: {})
+    monkeypatch.setattr(release_enricher, "enrich_single_project", lambda *_a, project_id="", **_k: (pid := project_id or (_a[2] if len(_a) > 2 else "")) and seen.append(pid) or {"found": False, "project_id": pid})
+    try:
+        backend.api_batch_release_lookup(dry_run=True, include_unreleased=False)
+        assert pids["Past Due Track"] in seen
+        assert pids["Future Track"] not in seen
+    finally:
+        backend.shutdown()
+        storage.close()
