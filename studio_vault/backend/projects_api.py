@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 from studio_vault import APP_NAME, __version__
 from studio_vault.backend.mix_api import merge_mix_meta_patch
 from studio_vault.config.paths import expand_path, sanitize_tilde
-from studio_vault.config.settings import camelot_for_scale, load_static_defaults
+from studio_vault.config.settings import camelot_for_scale, load_static_defaults, scale_for_camelot
 from studio_vault.core.activity_summary import build_latest_change
 from studio_vault.core.bounce_indexer import AUDIO_EXTENSIONS
 from studio_vault.core.credit_normalizer import repair_library_credits, resolve_project_als_path
@@ -235,9 +235,10 @@ class ProjectsApiMixin:
                 data["status"] = self.skill_bridge.normalize_status(str(patch["status"]))
             if "bpm" in patch:
                 data["bpm"] = str(patch["bpm"]).strip() if patch["bpm"] not in (None, "") else None
-            if "scale" in patch:
-                clean_scale = str(patch["scale"] or "").strip()
-                data["scale"], data["camelot"] = clean_scale, camelot_for_scale(clean_scale)
+            if "scale" in patch or "camelot" in patch:
+                raw_cam = str(patch.get("camelot") or "").strip().upper() if "camelot" in patch else ""
+                clean_scale = (str(patch.get("scale") or "").strip() if "scale" in patch else str(data.get("scale") or "").strip()) or (scale_for_camelot(raw_cam) or "")
+                data["scale"], data["camelot"] = clean_scale, (raw_cam or camelot_for_scale(clean_scale))
             if "featured_artists" in patch:
                 data["featured_artists"] = _coerce_str_list(patch["featured_artists"])
             if "additional_collaborators" in patch or "collaborators" in patch:

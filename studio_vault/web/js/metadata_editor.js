@@ -6,6 +6,7 @@
 import { api, coverUrl, el } from "./api.js";
 import { Bus } from "./bus.js";
 import { helpTip } from "./help_tips.js";
+import { createScaleControl } from "./key_scale_ui.js";
 import { createLyricsSection } from "./lyrics_panel.js";
 import { createRadioMixSection, isRadioOrMix } from "./mix_meta_ui.js";
 import { createStoreLinkRow, createTrackReleaseLookupBar, formatLinkLabel } from "./release_lookup_ui.js";
@@ -13,29 +14,12 @@ import { createArtworkUrlRow, createFolderRenameRow, createMultiSoundCloudEditor
 import { S, isSignedStatus } from "./state.js";
 import { toast } from "./toasts.js";
 
-const CAMELOT_FALLBACK = {
-  "ab minor": "1A", "g# minor": "1A", "b major": "1B", "cb major": "1B", "eb minor": "2A", "d# minor": "2A", "f# major": "2B", "gb major": "2B",
-  "bb minor": "3A", "a# minor": "3A", "db major": "3B", "c# major": "3B", "f minor": "4A", "ab major": "4B", "g# major": "4B",
-  "c minor": "5A", "eb major": "5B", "d# major": "5B", "g minor": "6A", "bb major": "6B", "a# major": "6B",
-  "d minor": "7A", "f major": "7B", "a minor": "8A", "c major": "8B", "e minor": "9A", "g major": "9B",
-  "b minor": "10A", "d major": "10B", "f# minor": "11A", "gb minor": "11A", "a major": "11B", "db minor": "12A", "c# minor": "12A", "e major": "12B",
-};
-
 const DEFAULT_PROJECT_TYPES = ["original", "remix", "bootleg", "edit", "radio_show", "dj_mix"];
 const DEFAULT_MASTER_TYPES = [
   "unmastered", "pre-master", "self-master", "commercial-master",
   "instrumental-master", "acapella-master", "dub-master", "demo",
 ];
 const DEFAULT_LINKS = ["spotify", "apple_music", "soundcloud", "youtube", "beatport", "traxsource", "bandcamp", "smart_link"];
-
-function computeCamelot(scaleStr) {
-  let norm = String(scaleStr || "").trim().toLowerCase().replace(/\s+/g, " ");
-  if (!norm) return "";
-  if (norm.endsWith(" min")) norm = `${norm.slice(0, -4)} minor`;
-  if (norm.endsWith(" maj")) norm = `${norm.slice(0, -4)} major`;
-  const map = S.staticDefaults?.camelot_map || CAMELOT_FALLBACK;
-  return map[norm] || CAMELOT_FALLBACK[norm] || "";
-}
 
 function createChipEditor(initialItems, placeholder) {
   const items = [...(Array.isArray(initialItems) ? initialItems : [])].filter(Boolean);
@@ -114,12 +98,7 @@ export function renderMetadataTab(container, detail) {
   const collabEditor = createChipEditor(detail.collaborators || detail.additional_collaborators, "Add collaborator + Enter...");
 
   const bpmIn = el("input", { type: "number", step: "0.1", className: "text-input mono", value: detail.bpm ?? "" });
-  const scaleIn = el("input", { type: "text", className: "text-input", value: detail.scale || "", placeholder: "e.g. A Minor" });
-  const camelotBadge = el("span", { className: "chip chip-camelot mono" },
-    computeCamelot(detail.scale) || detail.camelot || "—");
-  scaleIn.addEventListener("input", () => {
-    camelotBadge.textContent = computeCamelot(scaleIn.value) || "—";
-  });
+  const scaleCtrl = createScaleControl({ projectId, initialScale: detail.scale || "", initialCamelot: detail.camelot || "" });
 
   const makeDateRow = (field, initialVal, enabled, clearMsg) => {
     const inp = el("input", { type: "date", className: "text-input mono", value: enabled ? (initialVal || "") : "", disabled: !enabled });
@@ -246,7 +225,7 @@ export function renderMetadataTab(container, detail) {
       title: titleIn.value.trim() || "Untitled", artist: artistIn.value.trim() || null,
       remixer: remixerIn.value.trim() || null, project_type: typeSel.value, is_bootleg: bootlegChk.checked || typeSel.value === "bootleg",
       featured_artists: featEditor.getValues(), additional_collaborators: collabEditor.getValues(),
-      bpm: bpmIn.value.trim() || null, scale: scaleIn.value.trim(),
+      bpm: bpmIn.value.trim() || null, ...scaleCtrl.getValues(),
       genre: genreIn.value.trim() || null, bounce_date: bounceDateIn.value.trim() || null,
       release: {
         label: labelIn.value.trim() || null, album: albumIn.value.trim() || null,
@@ -323,7 +302,7 @@ export function renderMetadataTab(container, detail) {
     el("section", { className: "panel-section" }, [
       el("h3", {}, "Musical Specs"),
       el("div", { className: "grid-2" }, [
-        fieldWrap("BPM", bpmIn), fieldWrap("Musical Key / Scale", scaleIn, [camelotBadge, helpTip("musical_scale")]),
+        fieldWrap("BPM", bpmIn), fieldWrap("Musical Key / Scale & Camelot", scaleCtrl.node, helpTip("musical_scale")),
         fieldWrap("Genre", genreIn), fieldWrap("Bounce Date", bounceDateRow, helpTip("bounce_date")),
       ]),
     ]),

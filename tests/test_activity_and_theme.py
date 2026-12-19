@@ -44,9 +44,9 @@ REQUIRED_THEME_TOKENS = {
 
 
 def test_version_and_theme_presets_in_static_defaults() -> None:
-    assert __version__ == "1.5.3"
+    assert __version__ == "1.5.4"
     defs = load_static_defaults()
-    assert defs["version"] == "1.5.3"
+    assert defs["version"] == "1.5.4"
     assert defs["base_font_px"] == 16
     assert defs["theme_preset"] == "high_contrast_dark"
     assert defs["alternating_rows"] is True

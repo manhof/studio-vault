@@ -60,6 +60,23 @@ def camelot_for_scale(scale_str: str | None) -> str | None:
     return None
 
 
+_CAMELOT_TO_SCALE: dict[str, str] = {
+    "1A": "Ab Minor", "1B": "B Major", "2A": "Eb Minor", "2B": "F# Major",
+    "3A": "Bb Minor", "3B": "Db Major", "4A": "F Minor", "4B": "Ab Major",
+    "5A": "C Minor", "5B": "Eb Major", "6A": "G Minor", "6B": "Bb Major",
+    "7A": "D Minor", "7B": "F Major", "8A": "A Minor", "8B": "C Major",
+    "9A": "E Minor", "9B": "G Major", "10A": "B Minor", "10B": "D Major",
+    "11A": "F# Minor", "11B": "A Major", "12A": "Db Minor", "12B": "E Major",
+}
+
+
+def scale_for_camelot(camelot_str: str | None) -> str | None:
+    """Convert a Camelot key (e.g. '8A') to its canonical musical scale ('A Minor')."""
+    if not camelot_str:
+        return None
+    return _CAMELOT_TO_SCALE.get(str(camelot_str).strip().upper())
+
+
 def _clean_hex_map(raw: Any, allowed_keys: set[str] | frozenset[str] | None = None) -> dict[str, str]:
     if not isinstance(raw, dict):
         return {}

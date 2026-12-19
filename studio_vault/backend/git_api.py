@@ -228,6 +228,30 @@ class GitApiMixin:
     ) -> dict[str, Any]:
         return self.doctor_service.check_project(project_id, als_filename=als_filename)
 
+    def api_pull_als_scale(
+        self, project_id: str, als_filename: str | None = None
+    ) -> dict[str, Any]:
+        """Read musical scale & Camelot key directly from the project's Ableton .als file."""
+        from studio_vault.config.settings import camelot_for_scale
+        from studio_vault.core.als_standalone import parse_als_snapshot, read_als_xml
+
+        _, _, _, als_path = self.git_timeline._resolve_repo_and_als(project_id, als_filename)
+        if als_path is None or not als_path.is_file():
+            return {"ok": False, "als_file": None, "scale": "", "camelot": None, "message": "No Ableton .als file found for this track."}
+        try:
+            snap = parse_als_snapshot(read_als_xml(als_path))
+        except Exception as exc:
+            return {"ok": False, "als_file": als_path.name, "scale": "", "camelot": None, "message": f"Could not read .als file: {sanitize_tilde(str(exc))}"}
+        scale = str(snap.get("scale") or "").strip()
+        cam = camelot_for_scale(scale) if scale else None
+        return {
+            "ok": bool(scale),
+            "als_file": als_path.name,
+            "scale": scale,
+            "camelot": cam,
+            "message": "" if scale else f"No musical scale set inside {als_path.name}.",
+        }
+
     def api_online_lookup(
         self,
         project_id: str,

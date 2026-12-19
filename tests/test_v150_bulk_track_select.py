@@ -186,3 +186,43 @@ def test_batch_enrich_includes_past_due_signed_unreleased_tracks(tmp_path: Path,
     finally:
         backend.shutdown()
         storage.close()
+
+
+def test_manual_scale_camelot_and_pull_als_scale(tmp_path: Path) -> None:
+    import gzip
+    import json
+    from studio_vault.backend import AppBackend
+    from studio_vault.config.settings import AppSettings
+    from studio_vault.storage import StudioStorage
+    from studio_vault.storage.json_sync import ProjectJsonSync
+
+    song_dir = tmp_path / "Key Test"
+    proj_dir = song_dir / "Key Test Project"
+    proj_dir.mkdir(parents=True)
+    als = proj_dir / "Key Test.als"
+    xml = b'<?xml version="1.0" encoding="UTF-8"?><Ableton Creator="Ableton Live 12"><LiveSet><ScaleInformation><Root Value="9"/><Name Value="1"/></ScaleInformation><Tracks/></LiveSet></Ableton>'
+    with gzip.open(als, "wb") as gz:
+        gz.write(xml)
+    (proj_dir / "project.json").write_text(
+        json.dumps({"title": "Key Test", "artist": "Art", "status": "wip", "als_file": als.name}),
+        encoding="utf-8",
+    )
+    storage = StudioStorage(tmp_path / "vault_keys.db")
+    storage.save_settings(AppSettings(watcher_enabled=False, spotlight_discovery_enabled=False))
+    pid = ProjectJsonSync.ingest_project_json(storage, str(song_dir), str(proj_dir), None, force=True)
+    backend = AppBackend(storage, auto_start_background=False)
+    try:
+        # 1. Setting Camelot directly derives canonical musical scale
+        d1 = backend.api_update_project_metadata(pid, fields={"camelot": "6A", "scale": ""})
+        assert d1["camelot"] == "6A" and d1["scale"] == "G Minor"
+
+        # 2. Setting custom mode + explicit Camelot preserves both
+        d2 = backend.api_update_project_metadata(pid, fields={"scale": "D Dorian", "camelot": "7A"})
+        assert d2["scale"] == "D Dorian" and d2["camelot"] == "7A"
+
+        # 3. Pulling scale from Ableton .als reads Root=9 (A), Name=1 (Minor) -> A Minor / 8A
+        pulled = backend.dispatch_rpc("pull_als_scale", {"project_id": pid})
+        assert pulled["ok"] is True and pulled["scale"] == "A Minor" and pulled["camelot"] == "8A"
+    finally:
+        backend.shutdown()
+        storage.close()
